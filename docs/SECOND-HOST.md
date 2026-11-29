@@ -47,9 +47,9 @@ The six criteria are DESIGN.md section 3.1's. "Read" means I read it from the so
 * **A test account might be free.** The `plan` field accepts `free` for a web service. Whether a *free* service can run an image, and how it behaves when it sleeps during a test, is **UNVERIFIED**.
   If it works, this host could be the first one with real-target tests running in CI without waiting for CireSnave's D6 decision.
 
-## What it would cost to build Render
+## What it would cost to build Render (written before it was built; `src/render.rs` and `src/render_target.rs` now exist, against a fake only, no Render account yet)
 
-About five pull requests, each red-first with a fake that answers in the schema's shapes (the same method as the Cloudflare domain work), all gated by the by-hand checklist until an account exists:
+The estimate then was about five pull requests, each red-first with a fake that answers in the schema's shapes (the same method as the Cloudflare domain work), all gated by the by-hand checklist until an account exists:
 
 1. The Render API model: services, env vars, secret files, custom domains, deploys (list/get/create/rollback), with negative controls for `success`-style failures, wrong-owner and held-by-other cases.
 2. `RenderTarget`: `locate`, `observe` (variables, domains), the "ours" marker, never overwriting a service that is not ours.
