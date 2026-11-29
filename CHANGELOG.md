@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.0.72] — Docs: claim-to-command audit 4 (SECOND-HOST)
+
+`docs/SECOND-HOST.md` heading for the Render cost estimate now says it predates the build: `src/render.rs` and `src/render_target.rs` exist, tested against a fake only. Checked by listing the public items in both files and `ROADMAP.md`; no code change.
+
 ## [0.0.71] — docs: HTTPS-CLIENT-NEEDS says the need is answered
 
 The need note still said the HTTPAnt client could not do https. It now carries a status line: answered, with the client version and the files that use it. Checked by reading `Cargo.toml` and HTTPAnt `origin/main` README.
