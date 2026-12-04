@@ -87,6 +87,10 @@ fn main() -> Result<(), webhostant::Error> {
 }
 ```
 
+**What a plan covers: settings, secrets and domains, not your code.** Code is uploaded only by a step that creates the Worker or changes a setting. Once the Worker
+exists, changing only your code gives an empty plan and nothing is deployed; there is no operation for that yet. The app id is passed to `wrangler` as `--name`.
+A plan that deletes a secret also needs `Op::DeleteSecret` trusted. A rollback point lives in memory only: it cannot be saved and used by a later run.
+
 A rollback does not undo data in a store, a secret's old value, domain bindings, or (unverified) a container's image or instances. A Worker that WebHostAnt did not
 create is `Error::NotOurs` and is never overwritten. A container needs minutes before it answers: see `CloudflareTarget::with_ready_wait`. `examples/preflight.rs`
 checks your machine and `examples/deploy.rs` is the fuller command-line version.
@@ -154,7 +158,9 @@ fn main() {
 }
 ```
 
-`Target` also has `finish_apply`, `snapshot`, `restore` and `tls_status`, with defaults; override `restore` (and answer `Yes` for `Op::Restore`) if your host can undo.
+`Target` also has `finish_apply`, `snapshot`, `restore` and `tls_status`, with defaults. The default `restore` and `tls_status` refuse with an "unsupported" error, so override
+each one for which you answer `Yes` (`Op::Restore`, `Op::ReadTls`); the suite exercises whatever you claim. Return `Error::Target(message)` for your own failures.
+The other types (`Step`, `Observed`, `Snapshot`, `TlsStatus`) are in the API documentation (`cargo doc --open`). A passing run prints nothing.
 `webhostant::fake::FakeTarget` is a working in-memory adapter that passes the suite. If your host takes only certain setting names or holds no secrets, use
 `conformance::run_with` and a `conformance::Profile`. The suite fails on a plan that acts, an apply that reports success without acting, a leaked secret, an
 overwritten foreign app, and an unsupported operation that does not error.
