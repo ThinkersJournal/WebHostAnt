@@ -6,6 +6,8 @@ description = "Deploy a web app to a host and prove it is there: plan, apply, re
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/ThinkersJournal/WebHostAnt"
 readme = "README.md"
+# Repository working files stay out of the published package.
+exclude = ["HANDOFF.md", ".github/", ".coderipper.toml", "changelog.d/", "tools/"]
 
 [dependencies]
 serde_json = "1.0.154"
