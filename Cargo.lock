@@ -307,9 +307,9 @@ dependencies = [
 
 [[package]]
 name = "configurant"
-version = "0.7.2"
+version = "0.8.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0d74e0463d2a71f61262b040f5335203bd10f9bcce23635b2da515336918cfe8"
+checksum = "0248083ef23e64303fc23e60d2457fb643e8f0d7f1ad42deb94763f1dce91043"
 dependencies = [
  "clap",
  "redactant",
@@ -1797,7 +1797,7 @@ checksum = "ccf3ec651a847eb01de73ccad15eb7d99f80485de043efb2f370cd654f4ea44b"
 
 [[package]]
 name = "webhostant"
-version = "0.0.72"
+version = "0.1.0"
 dependencies = [
  "configurant",
  "httpant-client",
