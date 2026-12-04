@@ -1,0 +1,58 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# WebHostAnt's own options as a ConfigurAnt schema fragment. An application mounts it under a name
+# (`Mount::new("webhost", webhostant::configurant_source::CONFIGURANT_FRAGMENT)`). Nothing here is a
+# secret: API keys and app secrets still arrive through `Secrets`, never through this file.
+
+[fragment]
+name = "webhostant"
+version = "1.0.0"
+summary = "how WebHostAnt deploys and checks the app"
+schema_version = 1
+
+[[value]]
+key = "health.path"
+type = "string"
+default = "/health"
+env = "HEALTH_PATH"
+description = "path that answers when the app is up"
+
+[[value]]
+key = "wait.deadline_secs"
+type = "int"
+min = 1
+default = 600
+env = "WAIT_DEADLINE_SECS"
+description = "stop asking whether the app is up after this many seconds"
+
+[[value]]
+key = "wait.interval_secs"
+type = "int"
+min = 1
+default = 15
+env = "WAIT_INTERVAL_SECS"
+description = "seconds between two health questions"
+
+[[value]]
+key = "cloudflare.project_dir"
+type = "path"
+env = "CLOUDFLARE_PROJECT_DIR"
+description = "folder holding the Worker's wrangler configuration"
+
+[[value]]
+key = "render.workspace_id"
+type = "string"
+env = "RENDER_WORKSPACE_ID"
+description = "Render workspace that owns the service"
+
+[[value]]
+key = "render.image_path"
+type = "string"
+env = "RENDER_IMAGE_PATH"
+description = "container image Render runs"
+
+[[value]]
+key = "render.plan"
+type = "enum"
+choices = ["starter", "starter_plus", "standard", "standard_plus", "pro", "pro_plus", "pro_max", "pro_ultra", "free", "custom"]
+env = "RENDER_PLAN"
+description = "Render plan for the web service"

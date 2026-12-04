@@ -16,6 +16,10 @@ use configurant::{Config as Resolved, Value, ValueDef};
 
 use crate::{AppManifest, Config, Error};
 
+/// WebHostAnt's own options as a ConfigurAnt schema fragment: mount it with
+/// `Schema::parse_with(text, &[Mount::new("webhost", CONFIGURANT_FRAGMENT)])` and read `webhost.*` from the loaded configuration.
+pub const CONFIGURANT_FRAGMENT: &str = include_str!("../configurant-fragment.toml");
+
 /// The schema entry for a manifest name: by `env` first, then by `key`.
 fn find<'a>(resolved: &'a Resolved, name: &str) -> Option<&'a ValueDef> {
     let values = resolved.schema().values();
@@ -144,6 +148,32 @@ value = [
             host.plan(&m, &c),
             Err(Error::MissingSetting { .. })
         ));
+    }
+
+    #[test]
+    fn the_fragment_mounts_and_its_defaults_are_the_ones_the_code_uses() {
+        let app =
+            "project = { name = \"app\", version = \"1\", summary = \"demo\", schema_version = 1 }";
+        let mount = configurant::Mount::new("webhost", CONFIGURANT_FRAGMENT);
+        let schema = Schema::parse_with(app, &[mount]).unwrap();
+        let c = Loader::new(&schema).build().unwrap();
+        let wait = crate::WaitPolicy::default();
+        assert_eq!(
+            c.get::<String>("webhost.health.path").unwrap(),
+            AppManifest::new("a").health_path()
+        );
+        assert_eq!(
+            c.get::<i64>("webhost.wait.deadline_secs").unwrap(),
+            wait.deadline.as_secs() as i64
+        );
+        assert_eq!(
+            c.get::<i64>("webhost.wait.interval_secs").unwrap(),
+            wait.interval.as_secs() as i64
+        );
+        assert_eq!(
+            schema.get("webhost.render.plan").unwrap().choices,
+            crate::render::WEB_SERVICE_PLANS
+        );
     }
 
     #[test]
