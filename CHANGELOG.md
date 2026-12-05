@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.1] — README and packaging: first-release readiness
+
+The README now covers adding the crate, a runnable example with its output, a Cloudflare Workers program and an adapter skeleton (all compiled as doctests), and states that a code-only change is not deployed. Repository working files are excluded from the published package. Adds `docs/FIRST-RELEASE.md` and `docs/FRESH-EYES-TRIAL.md`.
+
+Packaging change: the `exclude` line in `Cargo.toml` removes repository working files from the published package. Adds `ROADMAP.md` rows F1 to F8.
+
 ## [0.1.0] — **BREAKING**: `configurant` feature moves to ConfigurAnt 0.8.11
 
 - **Breaking** (feature `configurant`): the dependency moves from ConfigurAnt 0.7.2 to 0.8.11. `project_settings` and `secret_sources`
