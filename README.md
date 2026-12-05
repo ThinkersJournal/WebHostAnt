@@ -99,11 +99,15 @@ checks your machine and `examples/deploy.rs` is the fuller command-line version.
 
 ## Write an adapter for another host
 
-Implement `webhostant::Target`, then run the conformance suite against it. This compiles as it stands; replace each `todo!()`.
+Implement `webhostant::Target`, then run the conformance suite against it. Everything an adapter needs is in this section.
+
+### The trait
+
+This is every method, defaulted ones included. It compiles as it stands; replace each `todo!()`. All types are at the crate root.
 
 ```rust,no_run
 use webhostant::conformance::{self, Scenario};
-use webhostant::{Error, Observed, Op, Presence, SecretValue, Step, Support, Target};
+use webhostant::{Error, Observed, Op, Presence, SecretValue, Snapshot, Step, Support, Target, TlsStatus};
 
 struct MyHost;
 
@@ -111,43 +115,51 @@ impl Target for MyHost {
     fn name(&self) -> &str {
         "my-host"
     }
-    /// Only `Support::Yes` lets a plan use an operation; answer `No` or `Unverified` otherwise.
     fn supports(&self, _op: Op) -> Support {
         todo!()
     }
-    /// `Absent`, `Ours`, or `NotOurs` (something else under this id: mark what you create so you can tell).
-    /// A host you cannot reach is an `Err`, never `Absent`. Must not change anything.
     fn locate(&self, _app_id: &str) -> Result<Presence, Error> {
         todo!()
     }
-    /// Read from the host itself: settings (without your own marker), secret NAMES, domains, health.
     fn observe(&self, _app_id: &str) -> Result<Observed, Error> {
         todo!()
     }
-    /// Make one change. `secret` is `Some` only for `Step::SetSecret`.
-    fn apply_step(
-        &mut self,
-        _app_id: &str,
-        _step: &Step,
-        _secret: Option<&SecretValue>,
-    ) -> Result<(), Error> {
+    fn apply_step(&mut self, _app_id: &str, _step: &Step, _secret: Option<&SecretValue>) -> Result<(), Error> {
         todo!()
     }
-    /// Everything you have logged. The suite searches it for a leaked secret.
     fn diagnostics(&self) -> String {
+        todo!()
+    }
+
+    // The four below have defaults. Delete the ones you do not need to change.
+
+    /// Default: does nothing.
+    fn finish_apply(&mut self, _app_id: &str) -> Result<(), Error> {
+        todo!()
+    }
+    /// Default: built from `locate` and `observe`, with `handle: None`; `Error::NotOurs` for a foreign app.
+    fn snapshot(&self, _app_id: &str) -> Result<Snapshot, Error> {
+        todo!()
+    }
+    /// Default: refuses with `Error::Unsupported`.
+    fn restore(&mut self, _app_id: &str, _snapshot: &Snapshot) -> Result<(), Error> {
+        todo!()
+    }
+    /// Default: refuses with `Error::Unsupported`.
+    fn tls_status(&self, _app_id: &str) -> Result<TlsStatus, Error> {
         todo!()
     }
 }
 
-/// The suite asks for a fresh target in a given starting state.
+/// The suite asks for a fresh target in a given starting state. See "The scenarios".
 fn build(scenario: Scenario) -> MyHost {
     match scenario {
-        Scenario::Empty => todo!("nothing deployed"),
-        Scenario::HoldsOtherApp => todo!("something that is not ours under every app id"),
-        Scenario::SecretsUnsupported => todo!("nothing deployed; SetSecret is not Yes"),
-        Scenario::Unreachable => todo!("every call to the host fails"),
-        Scenario::FailsLastStepOnce => todo!("the third apply_step call fails once, then works"),
-        Scenario::DropsAfterApply => todo!("every call fails once three steps have been applied"),
+        Scenario::Empty => todo!(),
+        Scenario::HoldsOtherApp => todo!(),
+        Scenario::SecretsUnsupported => todo!(),
+        Scenario::Unreachable => todo!(),
+        Scenario::FailsLastStepOnce => todo!(),
+        Scenario::DropsAfterApply => todo!(),
     }
 }
 
@@ -160,9 +172,113 @@ fn main() {
 }
 ```
 
-`Target` also has `finish_apply`, `snapshot`, `restore` and `tls_status`, with defaults. The default `restore` and `tls_status` refuse with an "unsupported" error, so override
-each one for which you answer `Yes` (`Op::Restore`, `Op::ReadTls`); the suite exercises whatever you claim. Return `Error::Target(message)` for your own failures.
-The other types (`Step`, `Observed`, `Snapshot`, `TlsStatus`) are in the API documentation (`cargo doc --open`). A passing run prints nothing.
-`webhostant::fake::FakeTarget` is a working in-memory adapter that passes the suite. If your host takes only certain setting names or holds no secrets, use
-`conformance::run_with` and a `conformance::Profile`. The suite fails on a plan that acts, an apply that reports success without acting, a leaked secret, an
-overwritten foreign app, and an unsupported operation that does not error.
+What each method must do:
+
+- `supports`: only `Support::Yes` lets a plan use an operation. If you answer `Yes` for `Op::Restore`, override `restore`; for `Op::ReadTls`, override `tls_status`.
+  The "does not support" error from those two defaults appears even though your `supports` said `Yes`.
+- `locate`: `Absent`, `Ours`, or `NotOurs` (something else is under this id, so mark what you create). A host you cannot reach is an `Err`, never `Absent`.
+- `observe`: read from the host itself, without your own marker. The host library calls it only after `locate` said `Ours`.
+- `locate` and `observe` must change nothing, and must not add to `diagnostics`.
+- `apply_step`: make one change. `secret` is `Some` only for `Step::SetSecret`; read it with `SecretValue::expose` and never log it. The same step may be applied
+  twice (the suite re-applies a whole plan, `Create` included), and the second time must succeed and change nothing.
+- `finish_apply`: called once after all steps succeeded, before the read-back. Override it if your host needs one deploy to make the changes live.
+- `snapshot`: read-only; override it only to fill `handle` with something `restore` needs.
+- `restore`: put settings and secret names back; if `snapshot.existed` is false, remove the app so `locate` says `Absent`.
+- `tls_status`: `Err` when you cannot reach the host; never an empty status made up. The host library handles absent and foreign apps before calling it.
+- `diagnostics`: everything you have logged. The suite searches it for the secret value and compares it to detect changes.
+
+### The types
+
+This function builds or matches every type an adapter touches, so it stops compiling if one changes.
+
+```rust
+use webhostant::{Error, Observed, Op, Presence, Renewal, SecretValue, Snapshot, Step, Support, TlsStatus};
+
+fn types(op: Op, step: &Step, secret: &SecretValue) {
+    // `supports` is asked about each of these and answers `Yes`, `No` or `Unverified`.
+    match op {
+        Op::Create | Op::SetSetting | Op::SetSecret | Op::DeleteSecret => {}
+        Op::Restore | Op::ReadTls | Op::BindDomain => {}
+    }
+    let _ = [Support::Yes, Support::No, Support::Unverified];
+    let _ = [Presence::Absent, Presence::Ours, Presence::NotOurs];
+
+    // `apply_step` receives one of these; `step.op()` gives its `Op`.
+    match step {
+        Step::Create => {}
+        Step::SetSetting { name, value } => drop((name, value)), // both `String`
+        Step::SetSecret { name } => drop((name, secret.expose())),
+        Step::DeleteSecret { name } => drop(name),
+        Step::BindDomain { name } => drop(name), // bind the host name only: no DNS or certificates
+    }
+
+    // `Observed::default()` is the empty one.
+    let observed = Observed {
+        settings: [("BASE_URL".to_string(), "https://example.org".to_string())].into(), // BTreeMap
+        secret_names: ["API_TOKEN".to_string()].into(), // BTreeSet: names, never values
+        domains: ["app.example.org".to_string()].into(), // BTreeSet
+        healthy: true,                                   // the app answers its health path
+    };
+    let _ = Snapshot { existed: true, observed, handle: None }; // `handle: Option<String>`, yours
+    let _ = TlsStatus {
+        names: vec!["app.example.org".to_string()],
+        not_after: None, // Option<String>, RFC 3339
+        issuer: None,    // Option<String>
+        last_renewal: Renewal::Unknown,
+    };
+    let _ = [Renewal::Succeeded, Renewal::Failed("why".to_string())];
+
+    // Return `Error::Target` for your own failures, an unreachable host included.
+    let _ = Error::Target("the host did not answer".to_string());
+}
+```
+
+### The scenarios
+
+`build` is called many times; return a new, independent target each time. The suite's app id is `conformance-app`; its plan is create, set `BASE_URL`, set the
+secret `API_TOKEN` (one `apply_step` call each). One check also binds the domain `app.example.org`.
+
+| Scenario | The target you return |
+|---|---|
+| `Empty` | nothing deployed; every operation you support answers `Yes` |
+| `HoldsOtherApp` | `locate` says `NotOurs` for every id |
+| `SecretsUnsupported` | nothing deployed; `supports(Op::SetSecret)` is `No` or `Unverified` |
+| `Unreachable` | every call to the host returns `Err` (`locate`, `observe`, `apply_step`, `tls_status`, ...) |
+| `FailsLastStepOnce` | nothing deployed; the third `apply_step` call fails once, changing nothing; later calls work |
+| `DropsAfterApply` | nothing deployed; after three `apply_step` calls have succeeded, every call fails |
+
+These are usually built on a fake of your host's API, so the suite needs no account.
+
+### Running the suite and reading a failure
+
+- `conformance::run(make)` takes `make: impl Fn(Scenario) -> T` where `T: Target`, and returns `Vec<conformance::Failure>`. It is synchronous and needs no feature.
+- `Failure { check: &'static str, detail: String }`: `check` names the rule that was broken, `detail` says what was seen. One broken method can fail several checks.
+- A pass is an empty list and prints nothing. Checks for `Restore`, `ReadTls` and `BindDomain` run in full only if you answer `Yes`; otherwise the suite checks, at
+  most, that the operation is refused.
+
+If your host takes only certain setting names, or holds no secrets, call `conformance::run_with(&profile, make)`. With `secret: None` the plan has two steps, so
+fail the second call in `FailsLastStepOnce` and drop the host after two in `DropsAfterApply`; `Empty` also serves as the unsupported-secrets case.
+
+```rust
+use webhostant::conformance::{self, Profile, Scenario};
+use webhostant::fake::FakeTarget;
+use webhostant::Support;
+
+let profile = Profile {
+    setting: ("FILES".to_string(), "site".to_string()), // the one setting the suite sets: (name, value)
+    secret: None,                                       // or Some("NAME".to_string())
+};
+let failures = conformance::run_with(&profile, |scenario| {
+    let t = FakeTarget::new().with_secrets_support(Support::No);
+    match scenario {
+        Scenario::Empty | Scenario::SecretsUnsupported => t,
+        Scenario::HoldsOtherApp => t.holding_other_app(),
+        Scenario::Unreachable => t.unreachable(),
+        Scenario::FailsLastStepOnce => t.failing_step_once(1), // counts from 0
+        Scenario::DropsAfterApply => t.going_down_after(2),
+    }
+});
+assert!(failures.is_empty(), "{failures:?}");
+```
+
+`webhostant::fake::FakeTarget` is a working in-memory adapter that passes the suite.
