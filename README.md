@@ -89,13 +89,32 @@ fn main() -> Result<(), webhostant::Error> {
 }
 ```
 
+**The Worker project.** The smallest one the tests use (with a `wrangler deploy --dry-run`, which deploys nothing) is a script and a `wrangler.toml`:
+
+```toml
+name = "my-app"
+main = "index.js"
+compatibility_date = "2025-01-01"
+```
+
+```js
+export default { fetch() { return new Response("ok"); } };
+```
+
+**Names.** WebHostAnt passes the app id to `wrangler` as `--name`, which `wrangler` uses in place of the `name` in your config. Keep the two equal so that running
+`wrangler` yourself reaches the same Worker.
+
+**`vars`.** Every deploy passes `--keep-vars`, so `wrangler` does not first delete the variables already on the Worker. Do not put a name that is also an
+`AppManifest` setting in your config's `vars`: a later deploy that sets a different setting passes only that one, and by `wrangler`'s rules the config's value
+would come back for the rest (reasoned from those rules, not tried on a real account). A plan never removes a variable it does not name.
+
 **What a plan covers: settings, secrets and domains, not your code.** Code is uploaded only by a step that creates the Worker or changes a setting. Once the Worker
-exists, changing only your code gives an empty plan and nothing is deployed; there is no operation for that yet. The app id is passed to `wrangler` as `--name`.
-A plan that deletes a secret also needs `Op::DeleteSecret` trusted. A rollback point lives in memory only: it cannot be saved and used by a later run.
+exists, changing only your code gives an empty plan and nothing is deployed; there is no operation for that yet. A plan that deletes a secret also needs `Op::DeleteSecret` trusted. A rollback point lives in memory only: it cannot be saved and used by a later run.
 
 A rollback does not undo data in a store, a secret's old value, domain bindings, or (unverified) a container's image or instances. A Worker that WebHostAnt did not
-create is `Error::NotOurs` and is never overwritten. A container needs minutes before it answers: see `CloudflareTarget::with_ready_wait`. `examples/preflight.rs`
-checks your machine and `examples/deploy.rs` is the fuller command-line version.
+create is `Error::NotOurs` and is never overwritten. A container needs minutes before it answers: see `CloudflareTarget::with_ready_wait`. Two examples ship with the source, not as
+part of the library: from the root of a source copy, `cargo run --example preflight` checks your machine, and `cargo run --example deploy -- <flags>` is the fuller
+command-line version (its flags are described at the top of `examples/deploy.rs`).
 
 ## Write an adapter for another host
 
