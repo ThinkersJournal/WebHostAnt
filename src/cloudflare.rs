@@ -76,11 +76,15 @@ pub trait Runner {
 /// How long one `wrangler` call may run before it is stopped. Generous because a container deploy builds an image.
 pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(600);
 
-/// Runs `wrangler` (or another program, see [`ProcessRunner::program`]) from the `PATH`, stopping any call that outlives its time limit.
+/// Runs `wrangler` (or another program, see [`ProcessRunner::program`]) from the `PATH`, stopping any call that outlives its time limit. The
+/// program is started directly, never through a shell, and an argument holding a control character is refused. On Windows `wrangler` is a `.cmd`
+/// file, so this relies on the standard library's escaping of batch-file arguments (fixed in Rust 1.77.2; this crate needs a newer Rust anyway).
 #[derive(Debug, Clone)]
 pub struct ProcessRunner {
     timeout: Duration,
     program: &'static str,
+    /// Where to look for the program on Windows instead of the `PATH` (tests only set it).
+    search: Option<std::ffi::OsString>,
 }
 
 impl Default for ProcessRunner {
@@ -88,6 +92,7 @@ impl Default for ProcessRunner {
         Self {
             timeout: DEFAULT_TIMEOUT,
             program: "wrangler",
+            search: None,
         }
     }
 }
@@ -103,23 +108,53 @@ impl ProcessRunner {
 
     /// A runner for another program found the same way (the preflight runs `docker` through one). The name is a fixed string, never input.
     pub fn program(program: &'static str, timeout: Duration) -> Self {
-        Self { timeout, program }
+        Self {
+            timeout,
+            program,
+            search: None,
+        }
     }
 }
 
 impl Runner for ProcessRunner {
     fn run(&self, call: &Call) -> Result<Output, Error> {
-        // On Windows `wrangler` is a `.cmd` shim, which `CreateProcess` will not find by bare name.
-        let mut cmd = if cfg!(windows) {
-            let mut c = Command::new("cmd");
-            c.args(["/C", self.program]);
-            c
-        } else {
-            Command::new(self.program)
-        };
+        if call.args.iter().any(|a| a.chars().any(char::is_control)) {
+            return Err(Error::Target(format!(
+                "could not start {}: an argument holds a control character",
+                self.program
+            )));
+        }
+        let mut cmd = program_command(self.program, self.search.as_deref())?;
         cmd.args(&call.args);
         run_bounded(cmd, call.stdin.as_ref(), self.timeout, &call.describe())
     }
+}
+
+/// The command that starts `program`.
+#[cfg(not(windows))]
+fn program_command(program: &str, _search: Option<&std::ffi::OsStr>) -> Result<Command, Error> {
+    Ok(Command::new(program))
+}
+
+/// The command that starts `program`. A `.cmd` file such as `wrangler` is not found by bare name, so the file is looked up and started by its full
+/// path; the standard library then escapes each argument for a batch file. Never through `cmd /C`.
+#[cfg(windows)]
+fn program_command(program: &str, search: Option<&std::ffi::OsStr>) -> Result<Command, Error> {
+    let path = match search {
+        Some(s) => s.to_os_string(),
+        None => std::env::var_os("PATH").unwrap_or_default(),
+    };
+    // The first `.exe`, `.cmd` or `.bat` in an absolute folder: a relative entry is skipped, so the current folder never supplies the program.
+    std::env::split_paths(&path)
+        .filter(|dir| dir.is_absolute())
+        .flat_map(|dir| ["exe", "cmd", "bat"].map(|ext| dir.join(format!("{program}.{ext}"))))
+        .find(|file| file.is_file())
+        .map(Command::new)
+        .ok_or_else(|| {
+            Error::Target(format!(
+                "could not start {program} (not found on the PATH); is it installed?"
+            ))
+        })
 }
 
 /// Run `cmd`, feeding it `stdin`, and stop it (and its children) if it has not exited within `timeout`.
@@ -1261,6 +1296,84 @@ mod tests {
         assert!(call.describe().contains("--name x"));
     }
 
+    /// A runner for a shim shaped like the one npm installs for `wrangler`: it forwards `%*` to `node`, which prints what it was given.
+    #[cfg(windows)]
+    fn shim_runner(dir: &std::path::Path) -> ProcessRunner {
+        std::fs::write(
+            dir.join("echo.js"),
+            "process.stdout.write(JSON.stringify(process.argv.slice(2)))",
+        )
+        .unwrap();
+        std::fs::write(
+            dir.join("shim.cmd"),
+            "@ECHO off\r\nnode \"%~dp0\\echo.js\" %*\r\n",
+        )
+        .unwrap();
+        ProcessRunner {
+            search: Some(dir.as_os_str().to_os_string()),
+            ..ProcessRunner::program("shim", Duration::from_secs(60))
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_value_with_shell_characters_reaches_the_program_as_written_and_runs_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let runner = shim_runner(dir.path());
+        let marker = dir.path().join("RAN");
+        let second = format!("a&echo x>{}", marker.display());
+        let args: Vec<String> = [
+            second.as_str(),
+            "a|ver",
+            "a^&ver",
+            "a\" &ver",
+            "%OS%",
+            "!OS!",
+            "<in >out",
+            "(x)",
+            "https://example.test/?a=1&b=%20",
+            "two words",
+            "",
+        ]
+        .map(String::from)
+        .to_vec();
+        let out = runner
+            .run(&Call {
+                args: args.clone(),
+                stdin: None,
+            })
+            .unwrap();
+        assert!(!marker.exists(), "a value was run as a command");
+        assert!(out.success, "{}", out.stderr);
+        let got: Vec<String> = serde_json::from_str(&out.stdout).unwrap();
+        assert_eq!(got, args);
+    }
+
+    #[test]
+    fn an_argument_with_a_control_character_is_refused() {
+        let runner = ProcessRunner::program("never-started", Duration::from_secs(5));
+        for bad in ["a\nb", "a\rb", "a\0b", "a\tb"] {
+            let e = runner
+                .run(&Call {
+                    args: vec![bad.to_string()],
+                    stdin: None,
+                })
+                .unwrap_err();
+            assert!(e.to_string().contains("control character"), "{e}");
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_program_is_only_found_in_an_absolute_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("tool.cmd"), "").unwrap();
+        let find = |name, path: &std::ffi::OsStr| program_command(name, Some(path)).is_ok();
+        assert!(find("tool", dir.path().as_os_str()));
+        assert!(!find("absent", dir.path().as_os_str()));
+        assert!(!find("tool", std::ffi::OsStr::new(".;relative")));
+    }
+
     #[test]
     fn a_call_never_shows_its_stdin() {
         let c = Call {
@@ -1370,13 +1483,7 @@ compatibility_date = \"2025-01-01\"
     fn without_credentials(args: &[String]) -> String {
         let cfg = std::env::temp_dir().join(format!("webhostant-noauth-{}", std::process::id()));
         std::fs::create_dir_all(&cfg).unwrap();
-        let mut cmd = if cfg!(windows) {
-            let mut c = Command::new("cmd");
-            c.args(["/C", "wrangler"]);
-            c
-        } else {
-            Command::new("wrangler")
-        };
+        let mut cmd = program_command("wrangler", None).expect("wrangler must be installed");
         let out = cmd
             .args(args)
             .env("CI", "1")

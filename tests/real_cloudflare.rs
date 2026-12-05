@@ -13,11 +13,10 @@
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use sha2::{Digest, Sha256};
-use webhostant::cloudflare::{CloudflareTarget, ProcessRunner};
+use webhostant::cloudflare::{Call, CloudflareTarget, ProcessRunner, Runner};
 use webhostant::cloudflare_domains::{HttpRest, Method, Rest, RestCall};
 use webhostant::{
     AppManifest, Config, HealthProbe, Host, MapSecrets, Op, Presence, Rollback, SecretValue,
@@ -162,21 +161,14 @@ impl Throwaway {
 
     /// `wrangler delete`, best effort (the Worker may not exist). Returns whether wrangler said it succeeded.
     fn delete_worker(&self) -> bool {
-        let mut cmd = if cfg!(windows) {
-            let mut c = Command::new("cmd");
-            c.args(["/C", "wrangler"]);
-            c
-        } else {
-            Command::new("wrangler")
-        };
-        cmd.args(["delete", "--name", &self.name, "--cwd"])
-            .arg(&self.dir)
-            .arg("--force")
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-            .is_ok_and(|s| s.success())
+        let dir = self.dir.to_string_lossy().into_owned();
+        let args = ["delete", "--name", &self.name, "--cwd", &dir, "--force"];
+        ProcessRunner::default()
+            .run(&Call {
+                args: args.map(String::from).to_vec(),
+                stdin: None,
+            })
+            .is_ok_and(|o| o.success)
     }
 }
 
