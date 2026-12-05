@@ -128,7 +128,45 @@ pub fn run_with<T: Target>(p: &Profile, make: impl Fn(Scenario) -> T) -> Vec<Fai
     rollback_never_claims_more_than_it_knows(p, &make, &mut out);
     tls_status_is_read_never_made_up(p, &make, &mut out);
     domains_are_bound_and_read_back(p, &make, &mut out);
+    changed_code_is_redeployed(p, &make, &mut out);
     out
+}
+
+fn changed_code_is_redeployed<T: Target>(
+    p: &Profile,
+    make: &impl Fn(Scenario) -> T,
+    out: &mut Vec<Failure>,
+) {
+    const C: &str = "changed code is redeployed, and read back";
+    let mut host = Host::new(make(Scenario::Empty));
+    if host.target().supports(crate::Op::DeployCode) != Support::Yes {
+        return;
+    }
+    for version in ["v1", "v2"] {
+        let manifest = p.manifest().code_version(version);
+        let plan = match host.plan(&manifest, &p.config()) {
+            Ok(p) => p,
+            Err(e) => return fail(out, C, format!("planning {version} failed: {e}")),
+        };
+        let deploys = plan
+            .steps()
+            .iter()
+            .any(|s| matches!(s, Step::DeployCode { version: v } if v == version));
+        if !deploys {
+            return fail(out, C, format!("the plan for {version} deploys no code"));
+        }
+        if let Err(e) = host.apply(&plan, &p.secrets()) {
+            return fail(out, C, format!("applying {version} failed: {e}"));
+        }
+        match host.target().observe("conformance-app") {
+            Ok(o) if o.code_version.as_deref() == Some(version) => {}
+            other => return fail(out, C, format!("{version} did not read back: {other:?}")),
+        }
+        match host.plan(&manifest, &p.config()) {
+            Ok(again) if again.is_empty() => {}
+            other => return fail(out, C, format!("a re-plan is not empty: {other:?}")),
+        }
+    }
 }
 
 fn plan_is_inert<T: Target>(p: &Profile, make: &impl Fn(Scenario) -> T, out: &mut Vec<Failure>) {

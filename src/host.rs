@@ -126,6 +126,7 @@ impl Plan {
                 Step::SetSecret { name } => field(b'k', name),
                 Step::DeleteSecret { name } => field(b'x', name),
                 Step::BindDomain { name } => field(b'd', name),
+                Step::DeployCode { version } => field(b'o', version),
             }
         }
         h.finalize().iter().map(|b| format!("{b:02x}")).collect()
@@ -153,6 +154,7 @@ impl fmt::Display for Plan {
                 Step::SetSecret { name } => writeln!(f, "set secret {name} (value not shown)")?,
                 Step::DeleteSecret { name } => writeln!(f, "delete secret {name}")?,
                 Step::BindDomain { name } => writeln!(f, "bind domain {name}")?,
+                Step::DeployCode { version } => writeln!(f, "deploy code {version}")?,
             }
         }
         Ok(())
@@ -291,6 +293,15 @@ impl<T: Target> Host<T> {
         {
             return Err(Error::InvalidDomain { name: bad.clone() });
         }
+        if let Some(bad) = manifest
+            .code_version
+            .as_ref()
+            .filter(|v| !crate::manifest::valid_code_version(v))
+        {
+            return Err(Error::InvalidCodeVersion {
+                version: bad.clone(),
+            });
+        }
         if let Some(name) = manifest
             .absent_secrets
             .iter()
@@ -332,6 +343,13 @@ impl<T: Target> Host<T> {
             if observed.secret_names.contains(name) {
                 steps.push(Step::DeleteSecret { name: name.clone() });
             }
+        }
+        if let Some(version) = &manifest.code_version
+            && observed.code_version.as_ref() != Some(version)
+        {
+            steps.push(Step::DeployCode {
+                version: version.clone(),
+            });
         }
         for name in &manifest.domains {
             if !observed.domains.contains(name) {
@@ -507,6 +525,9 @@ impl<T: Target> Host<T> {
                 {
                     bad.push(format!("secret {name}"));
                 }
+                if want.observed.code_version != now.code_version {
+                    bad.push("code version".to_string());
+                }
                 bad.sort();
                 bad.dedup();
             }
@@ -536,7 +557,8 @@ impl<T: Target> Host<T> {
         let mut bad = Vec::new();
         for step in &plan.steps {
             match step {
-                Step::Create => {}
+                // Checked below, with health.
+                Step::Create | Step::DeployCode { .. } => {}
                 Step::SetSetting { name, value } => {
                     if observed.settings.get(name) == Some(value) {
                         read_back.settings.push(name.clone());
@@ -563,6 +585,13 @@ impl<T: Target> Host<T> {
                         bad.push(format!("domain {name}"));
                     }
                 }
+            }
+        }
+        for step in &plan.steps {
+            if let Step::DeployCode { version } = step
+                && observed.code_version.as_ref() != Some(version)
+            {
+                bad.push("code version".to_string());
             }
         }
         if !observed.healthy {
@@ -630,6 +659,33 @@ mod tests {
             .apply_approved(&plan, &plan.digest(), &secrets)
             .unwrap();
         assert!(applied.read_back.healthy);
+    }
+
+    #[test]
+    fn a_code_only_change_is_planned_and_an_unrecordable_name_is_refused() {
+        let mut host = Host::new(crate::fake::FakeTarget::new());
+        let one = AppManifest::new("digest-app").code_version("abc123");
+        let plan = host.plan(&one, &Config::new()).unwrap();
+        host.apply(&plan, &crate::MapSecrets::new()).unwrap();
+        assert!(host.plan(&one, &Config::new()).unwrap().is_empty());
+        let two = AppManifest::new("digest-app").code_version("def456");
+        assert_eq!(
+            host.plan(&two, &Config::new()).unwrap().steps(),
+            [Step::DeployCode {
+                version: "def456".into()
+            }]
+        );
+        let long = "a".repeat(65);
+        for bad in ["", "a b", "a:b", "a&b", long.as_str()] {
+            let manifest = AppManifest::new("digest-app").code_version(bad);
+            assert!(
+                matches!(
+                    host.plan(&manifest, &Config::new()),
+                    Err(Error::InvalidCodeVersion { .. })
+                ),
+                "{bad}"
+            );
+        }
     }
 
     fn without_token() -> AppManifest {

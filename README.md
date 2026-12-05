@@ -2,7 +2,7 @@
 
 Put a web app on a host, and prove it is there. **Early: the contract and a conformance suite exist, and so does a Cloudflare adapter, but a container deploy is unproven
 and the tests against a real account have not run on the current code** (`cloudflare::CloudflareTarget`; every operation is `Unverified` until opted in).
-**Known gap: a code-only change is never deployed.** Changing only your code gives an empty plan (see "Put it on Cloudflare Workers").
+**A code change is deployed only when you name it** with `AppManifest::code_version` (see "Put it on Cloudflare Workers").
 Not ready for developer use until it passes the fresh-eyes trial. See `ROADMAP.md` and `docs/`.
 
 ## Add it
@@ -108,8 +108,11 @@ export default { fetch() { return new Response("ok"); } };
 `AppManifest` setting in your config's `vars`: a later deploy that sets a different setting passes only that one, and by `wrangler`'s rules the config's value
 would come back for the rest (reasoned from those rules, not tried on a real account). A plan never removes a variable it does not name.
 
-**What a plan covers: settings, secrets and domains, not your code.** Code is uploaded only by a step that creates the Worker or changes a setting. Once the Worker
-exists, changing only your code gives an empty plan and nothing is deployed; there is no operation for that yet. A plan that deletes a secret also needs `Op::DeleteSecret` trusted. A rollback point lives in memory only: it cannot be saved and used by a later run.
+**What a plan covers: settings, secrets, domains, and your code when you name it.** WebHostAnt does not read your code. Name it with
+`AppManifest::code_version("<commit or release>")` and trust `Op::DeployCode`: a plan then redeploys when the Worker records another name (it keeps it
+in the plain var `WEBHOSTANT_CODE`). Without a `code_version`, code is uploaded only by a step that creates the Worker or changes a setting, so changing
+only your code gives an empty plan. Render and the local target do not support this operation.
+A plan that deletes a secret also needs `Op::DeleteSecret` trusted. A rollback point lives in memory only: it cannot be saved and used by a later run.
 
 A rollback does not undo data in a store, a secret's old value, domain bindings, or (unverified) a container's image or instances. A Worker that WebHostAnt did not
 create is `Error::NotOurs` and is never overwritten. A container needs minutes before it answers: see `CloudflareTarget::with_ready_wait`. Two examples ship with the source, not as

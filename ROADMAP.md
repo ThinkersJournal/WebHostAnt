@@ -69,6 +69,6 @@ No first-release board item until F1, F2 and F3 are done. Evidence for the gaps:
 | F3 | The real-Cloudflare tests run (C9) | a self-hosted runner (board 467). Ask again 2026-12-11 |
 | F4 | State what a Worker project must minimally contain, and what happens to `vars` already in its `wrangler` config | done on `lane/adapter-contract` |
 | F5 | State how the `wrangler` config name relates to the app id | done on `lane/adapter-contract` |
-| F6 | Redeploy changed code: today a code-only change gives an empty plan and is never deployed. Needs an operation | nothing |
+| F6 | Redeploy changed code: `AppManifest::code_version` and `Op::DeployCode` (fake and Cloudflare-with-fake-wrangler only; not yet run on a real account) | done |
 | F7 | Roll back from a later process: a rollback point lives in memory only | nothing |
 | F8 | The README names `examples/deploy.rs` and `examples/preflight.rs`; the trial agent reported them as not available from the dependency and README: say how to get and run them | done on `lane/adapter-contract` |
