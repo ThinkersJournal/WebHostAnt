@@ -57,3 +57,18 @@ One PR per row, red first, mutations listed in each PR. Rows C1 to C6 are builda
 
 Open on board 320: D6 (test account) does not block C1 to C4 or the build of C5; it blocks only C5's real run and the shapes. D7 (ConfigurAnt additions) is not needed by C1 to C6
 (projection is built). D8 (ReleaseAnt and installer files) is not needed.
+
+## First-release readiness follow-ups (PM ruling 2026-12-05; EXPECTATIONS 6.24)
+
+No first-release board item until F1, F2 and F3 are done. Evidence for the gaps: `docs/FRESH-EYES-TRIAL.md`.
+
+| Row | What | Waits on |
+|---|---|---|
+| F1 | The adapter contract IN the README: `Target` method signatures (defaulted ones too), the types an adapter builds or matches, `conformance::run` / `run_with` arguments, how to read a failure. Due 2026-12-11 | nothing |
+| F2 | A third fresh-eyes agent writes an adapter from the README ALONE | F1 |
+| F3 | The real-Cloudflare tests run (C9) | a self-hosted runner (board 467). Ask again 2026-12-11 |
+| F4 | State what a Worker project must minimally contain, and what happens to `vars` already in its `wrangler` config | nothing |
+| F5 | State how the `wrangler` config name relates to the app id | nothing |
+| F6 | Redeploy changed code: today a code-only change gives an empty plan and is never deployed. Needs an operation | nothing |
+| F7 | Roll back from a later process: a rollback point lives in memory only | nothing |
+| F8 | The README names `examples/deploy.rs` and `examples/preflight.rs`, which a dependency user does not have: say where they are, or ship the help another way | nothing |
