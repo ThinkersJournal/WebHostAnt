@@ -183,9 +183,14 @@ What each method must do:
   twice (the suite re-applies a whole plan, `Create` included), and the second time must succeed and change nothing.
 - `finish_apply`: called once after all steps succeeded, before the read-back. Override it if your host needs one deploy to make the changes live.
 - `snapshot`: read-only; override it only to fill `handle` with something `restore` needs.
-- `restore`: put settings and secret names back; if `snapshot.existed` is false, remove the app so `locate` says `Absent`.
+- `restore`: put settings and secret names back; if `snapshot.existed` is false, remove the app so `locate` says `Absent`. A deleted or overwritten secret's old
+  value is not in the snapshot: leave it, and the host library reports the rollback as `Unknown`. The read-back does not compare domains.
 - `tls_status`: `Err` when you cannot reach the host; never an empty status made up. The host library handles absent and foreign apps before calling it.
-- `diagnostics`: everything you have logged. The suite searches it for the secret value and compares it to detect changes.
+- `diagnostics`: everything you have logged. Log every change you make (names, never values): the suite searches it for the secret value, and compares it to
+  see that a refused apply changed nothing, so an adapter that logs nothing weakens both checks.
+- `healthy`: after the suite's apply, `observe` must report `true`.
+- Foreign and absent apps: the host library calls `locate` before it plans, applies, rolls back or reads TLS status, and refuses a foreign app itself. An overriding
+  `snapshot` must still return `Error::NotOurs` for one, and for an absent app `existed: false` with `Observed::default()`.
 
 ### The types
 
@@ -230,6 +235,9 @@ fn types(op: Op, step: &Step, secret: &SecretValue) {
 
     // Return `Error::Target` for your own failures, an unreachable host included.
     let _ = Error::Target("the host did not answer".to_string());
+    // The other two an adapter may return: from `snapshot`, and from a method it refuses.
+    let _ = Error::NotOurs { app: "my-app".to_string() };
+    let _ = Error::Unsupported { target: "my-host".to_string(), op };
 }
 ```
 
