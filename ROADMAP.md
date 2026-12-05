@@ -71,4 +71,4 @@ No first-release board item until F1, F2 and F3 are done. Evidence for the gaps:
 | F5 | State how the `wrangler` config name relates to the app id | nothing |
 | F6 | Redeploy changed code: today a code-only change gives an empty plan and is never deployed. Needs an operation | nothing |
 | F7 | Roll back from a later process: a rollback point lives in memory only | nothing |
-| F8 | The README names `examples/deploy.rs` and `examples/preflight.rs`, which a dependency user does not have: say where they are, or ship the help another way | nothing |
+| F8 | The README names `examples/deploy.rs` and `examples/preflight.rs`; the trial agent reported them as not available from the dependency and README: say how to get and run them | nothing |
