@@ -28,9 +28,9 @@ No minimum Rust version is declared (`rust-version` absent).
 
 ## Lines the PM edits at publish (not edited here)
 
-- `README.md` line 3: the "Early: ..." status paragraph (keep what is still true).
-- `README.md` line 4: "Not ready for developer use until it passes the fresh-eyes trial."
-- `README.md` line 8: "Not yet released on crates.io ... `path = "../WebHostAnt"`" becomes `webhostant = "<released version>"`.
+- `README.md`: the "Early: ..." status paragraph and the "Known gap" line (keep what is still true).
+- `README.md`: "Not ready for developer use until it passes the fresh-eyes trial."
+- `README.md`: "Not yet released on crates.io ... `path = "../WebHostAnt"`" becomes `webhostant = "<released version>"`.
 - `Cargo.toml` `description`: "Cloudflare adapter exists but is unverified against a real account" disagrees with the README (it has been run by hand).
 - `easyants-card.toml`: `status` and `status_label` ("Name reserved, not released").
 
