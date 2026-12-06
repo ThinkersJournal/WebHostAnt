@@ -112,7 +112,11 @@ would come back for the rest (reasoned from those rules, not tried on a real acc
 `AppManifest::code_version("<commit or release>")` and trust `Op::DeployCode`: a plan then redeploys when the Worker records another name (it keeps it
 in the plain var `WEBHOSTANT_CODE`). Without a `code_version`, code is uploaded only by a step that creates the Worker or changes a setting, so changing
 only your code gives an empty plan. Render and the local target do not support this operation.
-A plan that deletes a secret also needs `Op::DeleteSecret` trusted. A rollback point lives in memory only: it cannot be saved and used by a later run.
+A plan that deletes a secret also needs `Op::DeleteSecret` trusted.
+
+**Keeping a rollback point.** `RollbackPoint::to_json` writes it as text and `RollbackPoint::from_json` reads it back in a later process (tested with the fake target only).
+It holds setting values and secret names, never secret values, and is not signed. Text that is not a point is `Error::InvalidRollbackPoint`. A loaded point whose app did
+not exist yet would delete the app, so it does nothing until you call `allow_delete`.
 
 A rollback does not undo data in a store, a secret's old value, domain bindings, or (unverified) a container's image or instances. A Worker that WebHostAnt did not
 create is `Error::NotOurs` and is never overwritten. A container needs minutes before it answers: see `CloudflareTarget::with_ready_wait`. Two examples ship with the source, not as
@@ -203,6 +207,8 @@ What each method must do:
 - `locate` and `observe` must change nothing, and must not add to `diagnostics`.
 - `apply_step`: make one change. `secret` is `Some` only for `Step::SetSecret`; read it with `SecretValue::expose` and never log it. The same step may be applied
   twice (the suite re-applies a whole plan, `Create` included), and the second time must succeed and change nothing.
+- `Op::DeployCode`: answer `Yes` only if `apply_step` handles `Step::DeployCode` and `observe` then reports that `version` in `code_version`; otherwise answer `No`
+  and leave `code_version` as `None`.
 - `finish_apply`: called once after all steps succeeded, before the read-back. Override it if your host needs one deploy to make the changes live.
 - `snapshot`: read-only; override it only to fill `handle` with something `restore` needs.
 - `restore`: put settings and secret names back; if `snapshot.existed` is false, remove the app so `locate` says `Absent`. A deleted or overwritten secret's old
@@ -224,7 +230,7 @@ use webhostant::{Error, Observed, Op, Presence, Renewal, SecretValue, Snapshot, 
 fn types(op: Op, step: &Step, secret: &SecretValue) {
     // `supports` is asked about each of these and answers `Yes`, `No` or `Unverified`.
     match op {
-        Op::Create | Op::SetSetting | Op::SetSecret | Op::DeleteSecret => {}
+        Op::Create | Op::SetSetting | Op::SetSecret | Op::DeleteSecret | Op::DeployCode => {}
         Op::Restore | Op::ReadTls | Op::BindDomain => {}
     }
     let _ = [Support::Yes, Support::No, Support::Unverified];
@@ -236,6 +242,7 @@ fn types(op: Op, step: &Step, secret: &SecretValue) {
         Step::SetSetting { name, value } => drop((name, value)), // both `String`
         Step::SetSecret { name } => drop((name, secret.expose())),
         Step::DeleteSecret { name } => drop(name),
+        Step::DeployCode { version } => drop(version), // upload the code and record this name for it
         Step::BindDomain { name } => drop(name), // bind the host name only: no DNS or certificates
     }
 
@@ -244,6 +251,7 @@ fn types(op: Op, step: &Step, secret: &SecretValue) {
         settings: [("BASE_URL".to_string(), "https://example.org".to_string())].into(), // BTreeMap
         secret_names: ["API_TOKEN".to_string()].into(), // BTreeSet: names, never values
         domains: ["app.example.org".to_string()].into(), // BTreeSet
+        code_version: Some("v1".to_string()),           // the recorded name, or None
         healthy: true,                                   // the app answers its health path
     };
     let _ = Snapshot { existed: true, observed, handle: None }; // `handle: Option<String>`, yours
@@ -283,7 +291,7 @@ These are usually built on a fake of your host's API, so the suite needs no acco
 
 - `conformance::run(make)` takes `make: impl Fn(Scenario) -> T` where `T: Target`, and returns `Vec<conformance::Failure>`. It is synchronous and needs no feature.
 - `Failure { check: &'static str, detail: String }`: `check` names the rule that was broken, `detail` says what was seen. One broken method can fail several checks.
-- A pass is an empty list and prints nothing. Checks for `Restore`, `ReadTls` and `BindDomain` run in full only if you answer `Yes`; otherwise the suite checks, at
+- A pass is an empty list and prints nothing. Checks for `Restore`, `ReadTls`, `BindDomain` and `DeployCode` run in full only if you answer `Yes`; otherwise the suite checks, at
   most, that the operation is refused.
 
 If your host takes only certain setting names, or holds no secrets, call `conformance::run_with(&profile, make)`. With `secret: None` the plan has two steps, so
