@@ -213,7 +213,7 @@ impl<R: Rest> Target for RenderTarget<R> {
 
     fn supports(&self, op: Op) -> Support {
         match op {
-            Op::DeleteSecret => Support::No,
+            Op::DeleteSecret | Op::DeployCode => Support::No,
             _ if self.trusted.contains(&op) => Support::Yes,
             _ => Support::Unverified,
         }
@@ -253,6 +253,7 @@ impl<R: Rest> Target for RenderTarget<R> {
             settings: vars,
             secret_names: secret_names_present,
             domains,
+            code_version: None,
             healthy: (self.probe)(app_id),
         })
     }
@@ -291,6 +292,12 @@ impl<R: Rest> Target for RenderTarget<R> {
                 return Err(Error::Unsupported {
                     target: "render".to_string(),
                     op: Op::DeleteSecret,
+                });
+            }
+            Step::DeployCode { .. } => {
+                return Err(Error::Unsupported {
+                    target: "render".to_string(),
+                    op: Op::DeployCode,
                 });
             }
             Step::SetSecret { name } => {

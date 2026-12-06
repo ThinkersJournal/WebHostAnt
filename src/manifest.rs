@@ -27,6 +27,7 @@ pub struct AppManifest {
     pub(crate) absent_secrets: Vec<String>,
     pub(crate) domains: Vec<String>,
     pub(crate) migrations: Option<Migrations>,
+    pub(crate) code_version: Option<String>,
 }
 
 impl AppManifest {
@@ -40,6 +41,7 @@ impl AppManifest {
             absent_secrets: Vec::new(),
             domains: Vec::new(),
             migrations: None,
+            code_version: None,
         }
     }
 
@@ -80,6 +82,14 @@ impl AppManifest {
         self
     }
 
+    /// Name the code this manifest describes (a commit id, a release number). A plan redeploys when the target records another name or none.
+    /// WebHostAnt does not read your code: if the code changes and this name does not, nothing is redeployed. Use 1 to 64 ASCII letters,
+    /// digits, `.`, `_` or `-` (`Error::InvalidCodeVersion` otherwise).
+    pub fn code_version(mut self, version: impl Into<String>) -> Self {
+        self.code_version = Some(version.into());
+        self
+    }
+
     /// The app id.
     pub fn id(&self) -> &str {
         &self.id
@@ -89,6 +99,14 @@ impl AppManifest {
     pub fn health_path(&self) -> &str {
         &self.health_path
     }
+}
+
+/// Whether `version` is a code version name that is safe to hand to a host.
+pub(crate) fn valid_code_version(version: &str) -> bool {
+    (1..=64).contains(&version.len())
+        && version
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
 }
 
 /// Whether `name` is a plain host name: dot-separated labels of letters, digits and hyphens (no scheme, port, path, wildcard or IP literal).

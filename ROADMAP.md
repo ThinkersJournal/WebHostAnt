@@ -64,11 +64,11 @@ No first-release board item until F1, F2 and F3 are done. Evidence for the gaps:
 
 | Row | What | Waits on |
 |---|---|---|
-| F1 | The adapter contract IN the README: `Target` method signatures (defaulted ones too), the types an adapter builds or matches, `conformance::run` / `run_with` arguments, how to read a failure. Due 2026-12-11 | nothing |
-| F2 | A third fresh-eyes agent writes an adapter from the README ALONE | F1 |
+| F1 | The adapter contract IN the README: `Target` method signatures (defaulted ones too), the types an adapter builds or matches, `conformance::run` / `run_with` arguments, how to read a failure. Due 2026-12-11 | done |
+| F2 | A third fresh-eyes agent writes an adapter from the README ALONE | done: passed first attempt (trial 3) |
 | F3 | The real-Cloudflare tests run (C9) | a self-hosted runner (board 467). Ask again 2026-12-11 |
-| F4 | State what a Worker project must minimally contain, and what happens to `vars` already in its `wrangler` config | nothing |
-| F5 | State how the `wrangler` config name relates to the app id | nothing |
-| F6 | Redeploy changed code: today a code-only change gives an empty plan and is never deployed. Needs an operation | nothing |
-| F7 | Roll back from a later process: a rollback point lives in memory only | nothing |
-| F8 | The README names `examples/deploy.rs` and `examples/preflight.rs`; the trial agent reported them as not available from the dependency and README: say how to get and run them | nothing |
+| F4 | State what a Worker project must minimally contain, and what happens to `vars` already in its `wrangler` config | done |
+| F5 | State how the `wrangler` config name relates to the app id | done |
+| F6 | Redeploy changed code: `AppManifest::code_version` and `Op::DeployCode` (fake and Cloudflare-with-fake-wrangler only; not yet run on a real account) | done |
+| F7 | Roll back from a later process: `RollbackPoint::to_json` / `from_json` (tested with the fake target only) | done |
+| F8 | The README names `examples/deploy.rs` and `examples/preflight.rs`; the trial agent reported them as not available from the dependency and README: say how to get and run them | done |

@@ -22,6 +22,8 @@ pub enum Op {
     ReadTls,
     /// Bind a host name to the app.
     BindDomain,
+    /// Upload the app's code again and record which version it is.
+    DeployCode,
 }
 
 /// What a target declares for an operation. Only `Yes` satisfies a plan; `Unverified` is the default for anything not proven.
@@ -62,6 +64,11 @@ pub enum Step {
         /// The host name.
         name: String,
     },
+    /// Upload the code the target is configured with and record `version` as what is deployed.
+    DeployCode {
+        /// The consumer's name for this code ([`crate::AppManifest::code_version`]).
+        version: String,
+    },
 }
 
 impl Step {
@@ -73,6 +80,7 @@ impl Step {
             Step::SetSecret { .. } => Op::SetSecret,
             Step::DeleteSecret { .. } => Op::DeleteSecret,
             Step::BindDomain { .. } => Op::BindDomain,
+            Step::DeployCode { .. } => Op::DeployCode,
         }
     }
 }
@@ -97,6 +105,8 @@ pub struct Observed {
     pub secret_names: BTreeSet<String>,
     /// Host names bound to the app.
     pub domains: BTreeSet<String>,
+    /// The code version the target records as deployed, or `None` if it records none.
+    pub code_version: Option<String>,
     /// Whether the app answers its health path.
     pub healthy: bool,
 }

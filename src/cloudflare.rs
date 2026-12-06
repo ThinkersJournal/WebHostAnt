@@ -26,6 +26,9 @@ use crate::{
 /// The plain setting that marks a Worker as deployed by WebHostAnt for this app id. A Worker without it is never ours.
 pub const MARKER: &str = "WEBHOSTANT_APP";
 
+/// The plain setting that records the code version last deployed by [`Step::DeployCode`].
+pub const CODE_MARKER: &str = "WEBHOSTANT_CODE";
+
 /// One `wrangler` invocation. `stdin` carries a secret value when there is one; `Debug` never shows it.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Call {
@@ -492,7 +495,9 @@ impl<R: Runner> Target for CloudflareTarget<R> {
             .bindings(app_id)?
             .ok_or_else(|| Error::Target("the app is not deployed".to_string()))?;
         settings.remove(MARKER);
+        let code_version = settings.remove(CODE_MARKER);
         Ok(Observed {
+            code_version,
             settings,
             secret_names: self.secret_names(app_id)?,
             domains: match &self.domains {
@@ -598,7 +603,10 @@ impl<R: Runner> Target for CloudflareTarget<R> {
         step: &Step,
         secret: Option<&SecretValue>,
     ) -> Result<(), Error> {
-        let deploys = matches!(step, Step::Create | Step::SetSetting { .. });
+        let deploys = matches!(
+            step,
+            Step::Create | Step::SetSetting { .. } | Step::DeployCode { .. }
+        );
         let (call_text, out) = match step {
             Step::BindDomain { name } => {
                 let Some(domains) = &self.domains else {
@@ -616,6 +624,18 @@ impl<R: Runner> Target for CloudflareTarget<R> {
                 format!("deploy (set {name})"),
                 self.deploy(app_id, &[(name, value)])?,
             ),
+            Step::DeployCode { version } => {
+                // A hand-built plan skips `Host::plan`'s check.
+                if !crate::manifest::valid_code_version(version) {
+                    return Err(Error::InvalidCodeVersion {
+                        version: version.clone(),
+                    });
+                }
+                (
+                    "deploy (code)".to_string(),
+                    self.deploy(app_id, &[(CODE_MARKER, version)])?,
+                )
+            }
             Step::DeleteSecret { name } => {
                 let call = Call {
                     args: secret_delete_args(name, app_id),
@@ -912,6 +932,7 @@ mod tests {
             Op::SetSecret,
             Op::DeleteSecret,
             Op::Restore,
+            Op::DeployCode,
         ])
     }
 

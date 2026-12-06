@@ -33,6 +33,9 @@ ran. Neither can a conformance check say "rollback works".
 6. **Secrets on rollback.** A secret overwritten by an apply cannot be read back from the host, so rollback restores the prior *name set* only and reports
    `Unknown` for any secret whose old value is needed; the consumer re-pushes from SecretAnt.
 
+7. **Keeping a point.** `RollbackPoint::to_json` / `from_json` let a later process use it. A loaded point that would delete the app needs `allow_delete`; a point from
+   another kind of target changes nothing.
+
 ## Conformance checks this enables
 
 - apply, then rollback: observed state equals the snapshot.

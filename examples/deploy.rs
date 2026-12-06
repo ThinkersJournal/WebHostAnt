@@ -36,6 +36,7 @@ struct Args {
     secrets: Vec<String>,
     without: Vec<String>,
     containers: bool,
+    code_version: Option<String>,
     approve: Option<String>,
     rollback_after: bool,
     trust: Vec<Op>,
@@ -51,6 +52,7 @@ fn parse() -> Result<Args, String> {
         secrets: Vec::new(),
         without: Vec::new(),
         containers: false,
+        code_version: None,
         approve: None,
         rollback_after: false,
         trust: Vec::new(),
@@ -71,6 +73,7 @@ fn parse() -> Result<Args, String> {
             "--secret" => a.secrets.push(value("a name")?),
             "--without-secret" => a.without.push(value("a name")?),
             "--containers" => a.containers = true,
+            "--code-version" => a.code_version = Some(value("a name")?),
             "--approve" => a.approve = Some(value("a digest")?),
             "--rollback-after" => a.rollback_after = true,
             "--trust" => {
@@ -81,6 +84,7 @@ fn parse() -> Result<Args, String> {
                         "set-secret" => Op::SetSecret,
                         "delete-secret" => Op::DeleteSecret,
                         "restore" => Op::Restore,
+                        "deploy-code" => Op::DeployCode,
                         other => return Err(format!("--trust: unknown operation `{other}`")),
                     });
                 }
@@ -146,6 +150,9 @@ fn main() -> ExitCode {
     }
     for s in &a.without {
         manifest = manifest.without_secret(s);
+    }
+    if let Some(v) = &a.code_version {
+        manifest = manifest.code_version(v);
     }
     let plan = match host.plan(&manifest, &config) {
         Ok(p) => p,

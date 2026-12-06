@@ -237,3 +237,16 @@ Still open from trial 2: what a minimal Worker project must contain; what happen
 values and code); probe timeouts; `healthy: false` does not make the program fail; no example of `run_with`; the adapter types are not listed in the README.
 
 — lane: webhostant
+
+## Trial 3: adapter only, commit 2fa3d0f on `lane/adapter-contract` (a squash merge may drop this id)
+
+ROADMAP F2. One new Sonnet sub-agent, the README and the packaged crate, same limits as above; "README only" was again an instruction, not a sandbox.
+**PASS on the first attempt**: an adapter answering `Yes` to all seven operations, overriding all four defaulted methods, with no compile error and no suite
+failure. Its control (a foreign app read as `Absent`) failed the suite, and restoring it passed. It reported nothing in the README as shown to be wrong.
+This is the lane's summary of the agent's report, not the report verbatim. It did not test how well the suite catches a broken `restore`, `tls_status` or bind.
+
+Gaps it reported: how to construct `Error::NotOurs` and `Error::Unsupported`; foreign and absent apps outside `locate`; restoring a deleted secret, and domains;
+that writes must be logged in `diagnostics`; what `healthy` must be. Sentences for these were added afterwards (read from `src/host.rs` and
+`src/conformance.rs`); no trial has seen them.
+
+— lane: webhostant

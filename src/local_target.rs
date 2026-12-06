@@ -306,8 +306,8 @@ impl Target for LocalTarget {
                 Support::Yes
             }
             Op::Create | Op::SetSetting | Op::Restore | Op::ReadTls => Support::Unverified,
-            // No secret store or environment, and the site's own name is its only domain.
-            Op::SetSecret | Op::DeleteSecret | Op::BindDomain => Support::No,
+            // No secret store or environment, the site's own name is its only domain, and there is no code to upload.
+            Op::SetSecret | Op::DeleteSecret | Op::BindDomain | Op::DeployCode => Support::No,
         }
     }
 
@@ -335,6 +335,7 @@ impl Target for LocalTarget {
             settings: app.settings.clone(),
             secret_names: BTreeSet::new(),
             domains: BTreeSet::new(),
+            code_version: None,
             healthy,
         })
     }
@@ -373,12 +374,13 @@ impl Target for LocalTarget {
                 self.log.push(format!("set setting {name}"));
                 Ok(())
             }
-            Step::SetSecret { .. } | Step::DeleteSecret { .. } | Step::BindDomain { .. } => {
-                Err(Error::Unsupported {
-                    target: self.name().to_string(),
-                    op: step.op(),
-                })
-            }
+            Step::SetSecret { .. }
+            | Step::DeleteSecret { .. }
+            | Step::BindDomain { .. }
+            | Step::DeployCode { .. } => Err(Error::Unsupported {
+                target: self.name().to_string(),
+                op: step.op(),
+            }),
         }
     }
 

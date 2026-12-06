@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Plan, apply, read back: the one path every target goes through.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
+use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 use crate::{
@@ -126,6 +128,7 @@ impl Plan {
                 Step::SetSecret { name } => field(b'k', name),
                 Step::DeleteSecret { name } => field(b'x', name),
                 Step::BindDomain { name } => field(b'd', name),
+                Step::DeployCode { version } => field(b'o', version),
             }
         }
         h.finalize().iter().map(|b| format!("{b:02x}")).collect()
@@ -153,6 +156,7 @@ impl fmt::Display for Plan {
                 Step::SetSecret { name } => writeln!(f, "set secret {name} (value not shown)")?,
                 Step::DeleteSecret { name } => writeln!(f, "delete secret {name}")?,
                 Step::BindDomain { name } => writeln!(f, "bind domain {name}")?,
+                Step::DeployCode { version } => writeln!(f, "deploy code {version}")?,
             }
         }
         Ok(())
@@ -200,6 +204,9 @@ pub struct RollbackPoint {
     app_id: String,
     snapshot: Snapshot,
     attempted: usize,
+    target: String,
+    /// False only for a loaded point that would delete the app, until [`RollbackPoint::allow_delete`].
+    delete_allowed: bool,
 }
 
 impl RollbackPoint {
@@ -212,7 +219,111 @@ impl RollbackPoint {
     pub fn snapshot(&self) -> &Snapshot {
         &self.snapshot
     }
+
+    /// The point as JSON text, to keep it for a later process. It holds the app id, the target's name, setting names and values and secret
+    /// NAMES; never a secret value. It is not signed: keep it where only whoever may deploy the app can write.
+    pub fn to_json(&self) -> String {
+        let seen = &self.snapshot.observed;
+        json!({
+            "format": FORMAT,
+            "target": self.target,
+            "app_id": self.app_id,
+            "attempted": self.attempted,
+            "existed": self.snapshot.existed,
+            "handle": self.snapshot.handle,
+            "settings": seen.settings,
+            "secret_names": seen.secret_names,
+            "domains": seen.domains,
+            "code_version": seen.code_version,
+            "healthy": seen.healthy,
+        })
+        .to_string()
+    }
+
+    /// Read back what [`RollbackPoint::to_json`] wrote. Pass it to [`Host::rollback`] on a host over the same kind of target, configured for
+    /// the same account: only the target's name can be checked.
+    ///
+    /// A point taken before the app existed rolls back by DELETING it, however much was deployed since the file was written, so a loaded one
+    /// does nothing until [`RollbackPoint::allow_delete`] is called.
+    pub fn from_json(text: &str) -> Result<Self, Error> {
+        let bad = |reason: &str| Error::InvalidRollbackPoint {
+            reason: reason.to_string(),
+        };
+        let v: Value = serde_json::from_str(text).map_err(|_| bad("it is not JSON"))?;
+        if v["format"].as_u64() != Some(FORMAT) {
+            return Err(bad("its format is not one this version reads"));
+        }
+        let plain =
+            |s: &str| !s.is_empty() && !s.starts_with('-') && !s.chars().any(char::is_control);
+        let name = |key: &str| {
+            v[key]
+                .as_str()
+                .filter(|s| plain(s))
+                .map(str::to_string)
+                .ok_or_else(|| bad(&format!("`{key}` is missing or not a name")))
+        };
+        let optional = |key: &str| match &v[key] {
+            Value::Null => Ok(None),
+            _ => name(key).map(Some),
+        };
+        let flag = |key: &str| {
+            v[key]
+                .as_bool()
+                .ok_or_else(|| bad(&format!("`{key}` is missing or not true or false")))
+        };
+        let names = |key: &str| {
+            v[key]
+                .as_array()
+                .and_then(|a| {
+                    a.iter()
+                        .map(|x| x.as_str().filter(|s| plain(s)).map(str::to_string))
+                        .collect::<Option<BTreeSet<_>>>()
+                })
+                .ok_or_else(|| bad(&format!("`{key}` is missing or not a list of names")))
+        };
+        let settings = v["settings"]
+            .as_object()
+            .and_then(|o| {
+                o.iter()
+                    .map(|(k, x)| match x.as_str() {
+                        Some(s) if plain(k) => Some((k.clone(), s.to_string())),
+                        _ => None,
+                    })
+                    .collect::<Option<BTreeMap<_, _>>>()
+            })
+            .ok_or_else(|| bad("`settings` is missing or not names and text values"))?;
+        let attempted = v["attempted"]
+            .as_u64()
+            .and_then(|n| usize::try_from(n).ok())
+            .ok_or_else(|| bad("`attempted` is missing or not a count"))?;
+        let existed = flag("existed")?;
+        Ok(Self {
+            app_id: name("app_id")?,
+            target: name("target")?,
+            attempted,
+            delete_allowed: existed,
+            snapshot: Snapshot {
+                existed,
+                handle: optional("handle")?,
+                observed: Observed {
+                    settings,
+                    secret_names: names("secret_names")?,
+                    domains: names("domains")?,
+                    code_version: optional("code_version")?,
+                    healthy: flag("healthy")?,
+                },
+            },
+        })
+    }
+
+    /// Agree that rolling back this loaded point may delete the app. Changes nothing for a point whose app existed.
+    pub fn allow_delete(&mut self) {
+        self.delete_allowed = true;
+    }
 }
+
+/// The version of the JSON [`RollbackPoint::to_json`] writes.
+const FORMAT: u64 = 1;
 
 /// The result of a rollback. Never `Restored` unless the target's own state was read back and matched.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -291,6 +402,15 @@ impl<T: Target> Host<T> {
         {
             return Err(Error::InvalidDomain { name: bad.clone() });
         }
+        if let Some(bad) = manifest
+            .code_version
+            .as_ref()
+            .filter(|v| !crate::manifest::valid_code_version(v))
+        {
+            return Err(Error::InvalidCodeVersion {
+                version: bad.clone(),
+            });
+        }
         if let Some(name) = manifest
             .absent_secrets
             .iter()
@@ -332,6 +452,13 @@ impl<T: Target> Host<T> {
             if observed.secret_names.contains(name) {
                 steps.push(Step::DeleteSecret { name: name.clone() });
             }
+        }
+        if let Some(version) = &manifest.code_version
+            && observed.code_version.as_ref() != Some(version)
+        {
+            steps.push(Step::DeployCode {
+                version: version.clone(),
+            });
         }
         for name in &manifest.domains {
             if !observed.domains.contains(name) {
@@ -412,12 +539,15 @@ impl<T: Target> Host<T> {
         } else {
             None
         };
+        let target_name = self.target.name().to_string();
         let point = |attempted: usize| {
             snapshot.as_ref().map(|s| {
                 Box::new(RollbackPoint {
                     app_id: plan.app_id.clone(),
                     snapshot: s.clone(),
                     attempted,
+                    target: target_name.clone(),
+                    delete_allowed: true,
                 })
             })
         };
@@ -461,6 +591,17 @@ impl<T: Target> Host<T> {
     pub fn rollback(&mut self, point: &RollbackPoint) -> Rollback {
         if point.attempted == 0 {
             return Rollback::Unchanged;
+        }
+        if point.target != self.target.name() {
+            return Rollback::unknown(format!(
+                "this point was taken on target `{}`, not this one; nothing was changed",
+                point.target
+            ));
+        }
+        if !point.delete_allowed {
+            return Rollback::unknown(
+                "this loaded point would delete the app; nothing was changed. Call `allow_delete` if that is what you want",
+            );
         }
         if !self.can_roll_back() {
             return Rollback::unknown("this target cannot restore");
@@ -507,6 +648,9 @@ impl<T: Target> Host<T> {
                 {
                     bad.push(format!("secret {name}"));
                 }
+                if want.observed.code_version != now.code_version {
+                    bad.push("code version".to_string());
+                }
                 bad.sort();
                 bad.dedup();
             }
@@ -536,7 +680,8 @@ impl<T: Target> Host<T> {
         let mut bad = Vec::new();
         for step in &plan.steps {
             match step {
-                Step::Create => {}
+                // Checked below, with health.
+                Step::Create | Step::DeployCode { .. } => {}
                 Step::SetSetting { name, value } => {
                     if observed.settings.get(name) == Some(value) {
                         read_back.settings.push(name.clone());
@@ -563,6 +708,13 @@ impl<T: Target> Host<T> {
                         bad.push(format!("domain {name}"));
                     }
                 }
+            }
+        }
+        for step in &plan.steps {
+            if let Step::DeployCode { version } = step
+                && observed.code_version.as_ref() != Some(version)
+            {
+                bad.push("code version".to_string());
             }
         }
         if !observed.healthy {
@@ -630,6 +782,33 @@ mod tests {
             .apply_approved(&plan, &plan.digest(), &secrets)
             .unwrap();
         assert!(applied.read_back.healthy);
+    }
+
+    #[test]
+    fn a_code_only_change_is_planned_and_an_unrecordable_name_is_refused() {
+        let mut host = Host::new(crate::fake::FakeTarget::new());
+        let one = AppManifest::new("digest-app").code_version("abc123");
+        let plan = host.plan(&one, &Config::new()).unwrap();
+        host.apply(&plan, &crate::MapSecrets::new()).unwrap();
+        assert!(host.plan(&one, &Config::new()).unwrap().is_empty());
+        let two = AppManifest::new("digest-app").code_version("def456");
+        assert_eq!(
+            host.plan(&two, &Config::new()).unwrap().steps(),
+            [Step::DeployCode {
+                version: "def456".into()
+            }]
+        );
+        let long = "a".repeat(65);
+        for bad in ["", "a b", "a:b", "a&b", long.as_str()] {
+            let manifest = AppManifest::new("digest-app").code_version(bad);
+            assert!(
+                matches!(
+                    host.plan(&manifest, &Config::new()),
+                    Err(Error::InvalidCodeVersion { .. })
+                ),
+                "{bad}"
+            );
+        }
     }
 
     fn without_token() -> AppManifest {

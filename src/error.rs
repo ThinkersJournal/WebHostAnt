@@ -57,6 +57,16 @@ pub enum Error {
         /// The name as declared.
         name: String,
     },
+    /// A code version is not a name a host can record. Nothing was changed.
+    InvalidCodeVersion {
+        /// The name as declared.
+        version: String,
+    },
+    /// Text given to [`crate::RollbackPoint::from_json`] is not a rollback point. Nothing was changed.
+    InvalidRollbackPoint {
+        /// What is wrong with it.
+        reason: String,
+    },
     /// A secret is declared both wanted and unwanted. Nothing was changed.
     SecretBothWays {
         /// The secret's name.
@@ -119,6 +129,14 @@ impl fmt::Display for Error {
             Error::InvalidDomain { name } => write!(
                 f,
                 "`{name}` is not a host name WebHostAnt can bind; use letters, digits, hyphens and dots only, like app.example.org (no scheme, port, path, wildcard or address)"
+            ),
+            Error::InvalidCodeVersion { version } => write!(
+                f,
+                "`{version}` is not a code version WebHostAnt can record; use 1 to 64 ASCII letters, digits, `.`, `_` or `-`"
+            ),
+            Error::InvalidRollbackPoint { reason } => write!(
+                f,
+                "this is not a rollback point WebHostAnt can use: {reason}"
             ),
             Error::SecretBothWays { name } => write!(
                 f,

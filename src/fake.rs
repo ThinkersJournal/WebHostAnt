@@ -47,6 +47,7 @@ pub struct FakeTarget {
     settings: BTreeMap<String, String>,
     secret_values: BTreeMap<String, SecretValue>,
     domains: BTreeSet<String>,
+    code_version: Option<String>,
     log: Vec<String>,
     calls: usize,
     steps_done: usize,
@@ -67,6 +68,7 @@ impl FakeTarget {
             settings: BTreeMap::new(),
             secret_values: BTreeMap::new(),
             domains: BTreeSet::new(),
+            code_version: None,
             log: Vec::new(),
             calls: 0,
             steps_done: 0,
@@ -131,9 +133,12 @@ impl Target for FakeTarget {
                 Support::Yes
             }
             Op::SetSecret | Op::DeleteSecret => self.secrets_support,
-            Op::Create | Op::SetSetting | Op::Restore | Op::ReadTls | Op::BindDomain => {
-                Support::Yes
-            }
+            Op::Create
+            | Op::SetSetting
+            | Op::Restore
+            | Op::ReadTls
+            | Op::BindDomain
+            | Op::DeployCode => Support::Yes,
         }
     }
 
@@ -167,6 +172,7 @@ impl Target for FakeTarget {
             settings: self.settings.clone(),
             secret_names: self.secret_values.keys().cloned().collect::<BTreeSet<_>>(),
             domains: self.domains.clone(),
+            code_version: self.code_version.clone(),
             healthy: self.present.get() && self.healthy,
         })
     }
@@ -207,6 +213,10 @@ impl Target for FakeTarget {
                     self.domains.insert(name.clone());
                 }
                 self.log.push(format!("bound {name}"));
+            }
+            Step::DeployCode { version } => {
+                self.code_version = Some(version.clone());
+                self.log.push("deployed code".to_string());
             }
             Step::DeleteSecret { name } => {
                 self.secret_values.remove(name);
