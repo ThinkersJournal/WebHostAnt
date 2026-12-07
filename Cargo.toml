@@ -10,14 +10,14 @@ readme = "README.md"
 exclude = ["HANDOFF.md", ".github/", ".coderipper.toml", "changelog.d/", "tools/"]
 
 [dependencies]
-serde_json = "1.0.154"
-sha2 = "0.11.1"
-httpant-client = { version = "0.7.10", features = ["https"] }
+serde_json = "1.0.157"
+sha2 = "0.11.3"
+httpant-client = { version = "0.9.10", features = ["https"] }
 tokio = { version = "1.54.1", features = ["rt"] }
-configurant = { version = "0.10.0", optional = true }
-webservant = { version = "0.4.12", optional = true }
-x509-parser = { version = "0.18", optional = true }
-secretant = { version = "0.1.5", optional = true }
+configurant = { version = "0.11.0", optional = true }
+webservant = { version = "0.5.3", optional = true }
+x509-parser = { version = "0.18.1", optional = true }
+secretant = { version = "0.2.6", optional = true }
 
 [features]
 # Read an app's settings from a resolved ConfigurAnt configuration (docs/DESIGN.md section 6.3).
@@ -29,7 +29,7 @@ secretant = ["dep:secretant"]
 
 [dev-dependencies]
 # For the `local` tests: a self-signed certificate on a temporary directory, and a runtime with the network and timers.
-rcgen = "0.14.10"
+rcgen = "0.14.11"
 tempfile = "3.27.0"
 tokio = { version = "1.54.1", features = ["rt", "net", "time"] }
 
