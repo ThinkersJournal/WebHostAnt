@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.3.0] — **BREAKING**: configurant 0.10.0 (configurant::Config is in pub fn project_settings)
+
+Take ConfigurAnt 0.10.0 (optional `configurant` feature). Its persistant 0.21.0 is a breaking change for MySQL/MariaDB: old and new versions do not share the batch lock.
+
 ## [0.2.0] — **BREAKING**: new `Error::InvalidRollbackPoint`, `Step::DeployCode`, `Op::DeployCode`, `Observed::code_version`, `Error::InvalidCodeVersion`
 
 A code-only change used to give an empty plan. A consumer now names its code with `AppManifest::code_version`; a plan redeploys when the target records
