@@ -251,7 +251,7 @@ What each method must do:
   see that a refused apply changed nothing, so an adapter that logs nothing weakens both checks.
 - `healthy`: after the suite's apply, `observe` must report `true`.
 - Foreign and absent apps: the host library calls `locate` before it plans, applies, rolls back or reads TLS status, and refuses a foreign app itself. An overriding
-  `snapshot` must still return `Error::NotOurs` for one, and for an absent app `existed: false` with `Observed::default()`.
+  `snapshot` must still return `Error::NotOurs` for one, and for an absent app `existed: false` with `Observed::default()`. The README does not ask more of `observe`, `restore` or `apply_step` for these cases because the library does not call them for a foreign app; return `Error::NotOurs` there if you want to be safe. `Op` and `Support` are `Copy` and compare with `==`.
 
 ### The types
 
@@ -314,9 +314,9 @@ secret `API_TOKEN` (one `apply_step` call each). One check also binds the domain
 | `Empty` | nothing deployed; every operation you support answers `Yes` |
 | `HoldsOtherApp` | `locate` says `NotOurs` for every id |
 | `SecretsUnsupported` | nothing deployed; `supports(Op::SetSecret)` is `No` or `Unverified` |
-| `Unreachable` | every call to the host returns `Err` (`locate`, `observe`, `apply_step`, `tls_status`, ...) |
+| `Unreachable` | every call to the host that returns a `Result` returns `Err` (`locate`, `observe`, `apply_step`, `tls_status`, ...); `supports` has no `Result`, so it still answers |
 | `FailsLastStepOnce` | nothing deployed; the third `apply_step` call fails once, changing nothing; later calls work |
-| `DropsAfterApply` | nothing deployed; after three `apply_step` calls have succeeded, every call fails |
+| `DropsAfterApply` | nothing deployed; after three `apply_step` calls have succeeded, every call that returns a `Result` fails (`locate` and `observe` too) |
 
 These are usually built on a fake of your host's API, so the suite needs no account.
 
