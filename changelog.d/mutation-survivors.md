@@ -1,3 +1,0 @@
-kind: Tests: kill the mutation survivors outside the conformance suite
----
-A cargo-mutants run over host, manifest, probe, conformance, target and fake (261 mutants, 2026-12-16) left 34 missed. Ten new tests kill 14 of them (a plan and a rollback point report their app, a failed first step keeps a point that records one attempt, a rollback point with a bad setting name is refused, a manifest reports its id, Debug never shows a secret value, a plain http URL is refused, the default restore refuses, the fake names itself and refuses writes over another app); a rerun of those 48 mutants: 44 caught, 4 unviable, 0 missed. 20 survivors remain in `conformance.rs`: killing them needs new broken-adapter faults in `FakeTarget`. No behaviour change.
