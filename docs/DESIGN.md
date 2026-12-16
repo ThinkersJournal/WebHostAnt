@@ -47,7 +47,7 @@ Concretely, WebHostAnt answers five questions for any app that opts in:
 | "Most major hosts" is a moving target | **Agree.** Hosting APIs change under us (INSTALLER-DESIGN section 8.1 names the same drift). | Three adapters at first: Docker server, Cloudflare, and local (which also covers a bare VM). A published support matrix, versions pinned, an adapter that fails its conformance run is marked `Unverified` and refused, not guessed. |
 | ACME/TLS is easy to get subtly wrong | **Agree strongly.** | Do not write our own ACME client. Section 5 compares wrapping Caddy with an ACME library and recommends Caddy first. |
 | ConfigurAnt would need to grow prompts and write-back | **Partly right, and smaller than it sounds.** ConfigurAnt already has a TUI and GUI that edit a file with review and backup, and a `Plan` mechanism (read: its DESIGN items 8 and 13). What is missing is an embeddable question flow and a way to render resolved settings into a target's own form. | Section 6 lists exactly three additions. None is needed for slice 1. |
-| Patent sweep (automated deployment, certificate issuance) | **Agree.** The repo's `PATENT-SWEEP.md` already says a sweep is a precondition of the first release with functionality. | Section 14 gives queries. No release with functionality before the sweep exists (PATENT-SWEEP-PROCESS.md, read). |
+| Patent sweep (automated deployment, certificate issuance) | **Agree.** The sweep record already says a sweep is a precondition of the first release with functionality. | Section 14 gives queries. No release with functionality before the sweep exists (PATENT-SWEEP-PROCESS.md, read). |
 
 ## 3. What "deploy" means, target by target
 
@@ -370,7 +370,7 @@ Sizes are guesses (**UNVERIFIED**): S is days, M is a couple of weeks, L is long
 ## 14. Patent search queries to run later
 
 Claim nothing is clear. Run them per `PATENT-SWEEP-PROCESS.md` (queries and dates recorded, closest hits read claim by claim, a verdict per hit),
-record in `PATENT-SWEEP.md`, and re-run when slice 4 adds certificate behaviour. Same families as INSTALLER-DESIGN section 9 (read) where they overlap.
+record them in the private patent records, and re-run when slice 4 adds certificate behaviour. Same families as INSTALLER-DESIGN section 9 (read) where they overlap.
 
 1. A deployment client that probes a target address for an existing instance of the software and selects between fresh installation and reconfiguration.
 2. Automated deployment of a web application to a plurality of hosting providers through provider-specific adapters selected by capability.

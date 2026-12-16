@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.4.1] — Housekeeping: serde 1.0.230, sweep records moved out of the repo
+
+Takes serde 1.0.230 (1.0.229 was yanked) and removes the sweep record files from the repo; they now live in private records. No code change.
+
 ## [0.4.0] — **BREAKING**: ConfigurAnt 0.11 and SecretAnt 0.2 types in the public API
 
 ConfigurAnt 0.10.0 to 0.11.0 and SecretAnt 0.1.5 to 0.2.6. Types of both are in the public API of the `configurant` and `secretant` features, so a caller
@@ -107,7 +111,7 @@ The `local` feature depends on `webservant` 0.4.12 (published on crates.io; was 
 
 ## [0.0.60] — Docs: a real patent sweep record for the 0.0 line
 
-`docs/PATENT-SWEEP.md` replaces the 0.0.0 placeholder: 10 ideas (plan/apply/read-back with a plan digest, host adapters with a conformance suite, automatic certificates and TLS read-back for local serving, secrets pushed by name, service definitions, probe, rollback, static hosting, domain attach), 13 recorded queries with a positive control, and the independent claims of 15 patents read in full or to the stated point. All 15 are clear as read, none needs review; the two closest active hits (US 8,997,088 and US 9,894,057) carry re-read triggers. Not a clearance, not legal advice. Root `PATENT-SWEEP.md` is now a pointer. No code change.
+`docs/PATENT-SWEEP.md` replaces the 0.0.0 placeholder: 10 ideas (plan/apply/read-back with a plan digest, host adapters with a conformance suite, automatic certificates and TLS read-back for local serving, secrets pushed by name, service definitions, probe, rollback, static hosting, domain attach), 13 recorded queries with a positive control, and the independent claims of 15 patents read in full or to the stated point. All 15 are clear as read, none needs review; the two closest active hits carry re-read triggers. Not a clearance, not legal advice. Root `PATENT-SWEEP.md` is now a pointer. No code change.
 
 ## [0.0.59] — CI: CodeRipper 0.47.5 (portfolio workflow pin moved)
 
