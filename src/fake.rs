@@ -289,3 +289,26 @@ impl Target for FakeTarget {
         self.log.join("\n")
     }
 }
+
+#[cfg(test)]
+mod survivor_tests {
+    use super::*;
+
+    #[test]
+    fn it_names_itself_fake() {
+        assert_eq!(FakeTarget::new().name(), "fake");
+    }
+
+    #[test]
+    fn an_app_seen_but_not_deployed_is_not_healthy() {
+        let t = FakeTarget::new().with_fault(Fault::ActsDuringPlan);
+        assert_eq!(t.locate("a").unwrap(), Presence::Ours);
+        assert!(!t.observe("a").unwrap().healthy);
+    }
+
+    #[test]
+    fn a_host_holding_another_app_refuses_to_write() {
+        let mut t = FakeTarget::new().holding_other_app();
+        assert!(t.apply_step("a", &Step::Create, None).is_err());
+    }
+}

@@ -405,3 +405,20 @@ mod tests {
         assert!(!down("my-app"));
     }
 }
+
+#[cfg(test)]
+mod survivor_tests {
+    use super::*;
+
+    #[test]
+    fn a_plain_http_url_is_refused_without_a_request() {
+        assert_eq!(
+            HealthProbe::new().check("http://example.org/health"),
+            Health::Refused
+        );
+        assert_eq!(
+            HealthProbe::new().check("ftp://example.org/"),
+            Health::Refused
+        );
+    }
+}
