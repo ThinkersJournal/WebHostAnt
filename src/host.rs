@@ -1057,3 +1057,77 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod survivor_tests {
+    use super::*;
+    use crate::fake::FakeTarget;
+    use crate::{AppManifest, Config, MapSecrets};
+
+    fn manifest() -> AppManifest {
+        AppManifest::new("surv-app")
+            .setting("BASE_URL")
+            .secret("API_TOKEN")
+    }
+
+    fn config() -> Config {
+        Config::from([("BASE_URL".to_string(), "https://a.example.org".to_string())])
+    }
+
+    #[test]
+    fn a_plan_and_a_rollback_point_report_the_app_they_are_for() {
+        let mut host = Host::new(FakeTarget::new());
+        let plan = host.plan(&manifest(), &config()).unwrap();
+        assert_eq!(plan.app_id(), "surv-app");
+        let applied = host
+            .apply_approved(
+                &plan,
+                &plan.digest(),
+                &MapSecrets::new().with("API_TOKEN", "t"),
+            )
+            .unwrap();
+        assert_eq!(applied.rollback_point.unwrap().app_id(), "surv-app");
+    }
+
+    #[test]
+    fn a_failed_first_step_keeps_a_point_that_records_one_attempt() {
+        let mut host = Host::new(FakeTarget::new().failing_step_once(0));
+        let plan = host.plan(&manifest(), &config()).unwrap();
+        match host.apply_approved(
+            &plan,
+            &plan.digest(),
+            &MapSecrets::new().with("API_TOKEN", "t"),
+        ) {
+            Err(Error::ApplyFailed {
+                rollback_point: Some(point),
+                ..
+            }) => {
+                assert_eq!(point.attempted, 1);
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_rollback_point_with_a_bad_setting_name_is_refused() {
+        let mut host = Host::new(FakeTarget::new());
+        let secrets = MapSecrets::new().with("API_TOKEN", "t");
+        let first = host.plan(&manifest(), &config()).unwrap();
+        host.apply_approved(&first, &first.digest(), &secrets)
+            .unwrap();
+        // The second apply's point holds the first deploy's settings.
+        let later = Config::from([("BASE_URL".to_string(), "https://b.example.org".to_string())]);
+        let second = host.plan(&manifest(), &later).unwrap();
+        let applied = host
+            .apply_approved(&second, &second.digest(), &secrets)
+            .unwrap();
+        let text = applied.rollback_point.unwrap().to_json();
+        assert!(text.contains("\"BASE_URL\""), "{text}");
+        assert!(RollbackPoint::from_json(&text).is_ok());
+        let bad = text.replace("\"BASE_URL\"", "\"-bad\"");
+        assert!(matches!(
+            RollbackPoint::from_json(&bad),
+            Err(Error::InvalidRollbackPoint { .. })
+        ));
+    }
+}
