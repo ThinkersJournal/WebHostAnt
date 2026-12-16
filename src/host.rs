@@ -879,6 +879,51 @@ mod tests {
     }
 
     #[test]
+    fn an_app_that_reads_back_unhealthy_fails_the_apply() {
+        // `healthy: false` never comes back in an `Ok`: the read-back refuses it, so a program that uses `?` fails.
+        struct Down(FakeTarget);
+        impl Target for Down {
+            fn name(&self) -> &str {
+                "down"
+            }
+            fn supports(&self, op: Op) -> Support {
+                self.0.supports(op)
+            }
+            fn locate(&self, id: &str) -> Result<Presence, Error> {
+                self.0.locate(id)
+            }
+            fn observe(&self, id: &str) -> Result<crate::Observed, Error> {
+                let mut seen = self.0.observe(id)?;
+                seen.healthy = false;
+                Ok(seen)
+            }
+            fn diagnostics(&self) -> String {
+                self.0.diagnostics()
+            }
+            fn apply_step(
+                &mut self,
+                id: &str,
+                step: &Step,
+                secret: Option<&crate::SecretValue>,
+            ) -> Result<(), Error> {
+                self.0.apply_step(id, step, secret)
+            }
+        }
+        let mut host = Host::new(Down(FakeTarget::new()));
+        let plan = host.plan(&app(), &config("https://a.example.org")).unwrap();
+        let secrets = MapSecrets::new().with("API_TOKEN", "t");
+        match host.apply_approved(&plan, &plan.digest(), &secrets) {
+            Err(Error::ApplyFailed { cause, .. }) => match *cause {
+                Error::ReadBackMismatch { details } => {
+                    assert!(details.contains(&"health".to_string()), "{details:?}")
+                }
+                other => panic!("{other:?}"),
+            },
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
     fn a_delete_the_host_ignores_is_a_read_back_mismatch() {
         // A target that reports success and keeps the secret must not pass the read-back.
         struct Keeps(FakeTarget);

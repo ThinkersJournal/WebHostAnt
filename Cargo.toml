@@ -1,8 +1,9 @@
 [package]
 name = "webhostant"
-version = "0.4.1"
+version = "0.4.2"
 edition = "2024"
-description = "Deploy a web app to a host and prove it is there: plan, apply, read back, with a conformance suite for host adapters. Early: Cloudflare adapter exists but is unverified against a real account."
+rust-version = "1.95"
+description = "Deploy a web app to a host and prove it is there: plan, apply, read back, with a conformance suite for host adapters. Adapters: Cloudflare Workers, Render, and this machine (feature `local`); Cloudflare is unverified against a real account."
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/ThinkersJournal/WebHostAnt"
 readme = "README.md"
@@ -36,3 +37,7 @@ tokio = { version = "1.54.1", features = ["rt", "net", "time"] }
 [[example]]
 name = "local_staging"
 required-features = ["local"]
+
+[package.metadata.docs.rs]
+# Build the docs with every feature so the feature-gated modules show.
+all-features = true
