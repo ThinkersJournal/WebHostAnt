@@ -15,7 +15,7 @@ serde_json = "1.0.157"
 sha2 = "0.11.3"
 httpant-client = { version = "0.9.10", features = ["https"] }
 tokio = { version = "1.54.1", features = ["rt"] }
-configurant = { version = "0.11.0", optional = true }
+configurant = { version = "0.14.0", optional = true }
 webservant = { version = "0.5.3", optional = true }
 x509-parser = { version = "0.18.1", optional = true }
 secretant = { version = "0.2.6", optional = true }
