@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.4.1] — Housekeeping: serde 1.0.230, sweep records moved out of the repo
+
+Takes serde 1.0.230 (1.0.229 was yanked) and removes the sweep record files from the repo; they now live in private records. No code change.
+
 ## [0.4.0] — **BREAKING**: ConfigurAnt 0.11 and SecretAnt 0.2 types in the public API
 
 ConfigurAnt 0.10.0 to 0.11.0 and SecretAnt 0.1.5 to 0.2.6. Types of both are in the public API of the `configurant` and `secretant` features, so a caller
