@@ -8,7 +8,7 @@ Not ready for developer use until it passes the fresh-eyes trial. See `ROADMAP.m
 ## Add it
 
 Not yet released on crates.io (only a `0.0.0` placeholder is there), so depend on a copy of the source: `webhostant = { path = "../WebHostAnt" }`. It uses Rust edition 2024
-(built with Rust 1.100.1; no minimum version is declared) and compiles a TLS stack for its health probe.
+(it declares Rust 1.95 as its minimum, which the optional `secretant` and `configurant` features need; built and tested with Rust 1.100.1) and compiles a TLS stack for its health probe.
 
 ## Try it with no account
 
@@ -79,7 +79,7 @@ fn main() -> Result<(), webhostant::Error> {
     };
     // `EnvSecrets` reads each secret's value from the environment variable of the same name (`API_TOKEN`).
     let applied = host.apply_approved(&plan, &approved, &EnvSecrets::new())?;
-    println!("healthy: {}", applied.read_back.healthy); // check this: it is your health URL's answer
+    println!("healthy: {}", applied.read_back.healthy); // always true here: see "A failed health check"
 
     // To undo this apply, call `host.rollback(&point)`; it answers `Rollback::Restored` only after reading the host back.
     if let Some(point) = applied.rollback_point {
@@ -122,6 +122,39 @@ A rollback does not undo data in a store, a secret's old value, domain bindings,
 create is `Error::NotOurs` and is never overwritten. A container needs minutes before it answers: see `CloudflareTarget::with_ready_wait`. Two examples ship with the source, not as
 part of the library: from the root of a source copy, `cargo run --example preflight` checks your machine, and `cargo run --example deploy -- <flags>` is the fuller
 command-line version (its flags are described at the top of `examples/deploy.rs`).
+
+## A failed health check
+
+`Host::apply` and `apply_approved` read the target back before they return `Ok`, and an app that does not answer its health check is one of the things that fails that
+read-back: the call returns an error (`Error::ReadBackMismatch` with `health` among its details, inside `Error::ApplyFailed` when steps had run). So a program
+that uses `?` exits non-zero when the app is not healthy, and `Applied::read_back.healthy` is `true` in every `Ok`. (A test pins this:
+`an_app_that_reads_back_unhealthy_fails_the_apply`.) What "healthy" means is the target's answer; on Cloudflare it is your health URL's, by `HealthProbe`.
+
+## Other hosts and features
+
+Everything below is **unverified against a real account or a real machine** unless it says otherwise, so each operation is refused (`Error::Unsupported`) until you list it in
+`trust_operations`, as for Cloudflare. Enable a feature in `Cargo.toml` (`webhostant = { version = "...", features = ["local"] }`); the docs.rs build turns them all on.
+
+- **Render** (no feature; `webhostant::render` and `webhostant::render_target`). `RenderTarget::new(api, image, plan, health_path, probe)` deploys one container image as a
+  Render web service, where `api` is `RenderApi::new(HttpRest::with_base(<Render API root>, SecretValue::new(<API key>)), <workspace id>)` and `plan` is one of
+  `render::WEB_SERVICE_PLANS`. Settings and secrets are Render environment variables, so **a secret is visible to anyone holding the API key**
+  (`render_target::SECRET_LIMITATION`): use a dedicated workspace and key. `DeleteSecret` and `DeployCode` are refused. A service is yours only if it carries the
+  `WEBHOSTANT_APP` marker. One deploy runs at the end of an apply and is waited for. The shapes come from Render's published API description, not from a recorded answer.
+  `cargo run --example render_deploy` (see the top of the file) makes and deletes one throwaway service.
+- **Domains on Cloudflare** (no feature; `webhostant::cloudflare_domains`). `CloudflareTarget::with_domains(Domains::new(rest, account_id, zone_id)?)` makes
+  `Step::BindDomain` possible (declare a name with `AppManifest::domain`) and lets `ReadTls` report a bound name's certificate; trust `Op::BindDomain`. It never takes a
+  hostname another Worker holds. `HttpRest::new(token)` is the real transport (the token stays in memory only).
+- **Serve from this machine** (feature `local`; `webhostant::local_target::LocalTarget`). `LocalTarget::new()?` serves a folder with WebServAnt. It takes three settings,
+  `FILES` (the folder), `BIND` (`ip:port`, loopback unless `allow_non_loopback()`) and `PROXY` (`/prefix=http://upstream`), and the `ACME_*` settings for automatic
+  certificates (`ACME_CONTACT` is the switch; Let's Encrypt **staging** is the default authority). It supports `Create`, `SetSetting`, `Restore` and `ReadTls`; secrets,
+  domains and code upload are refused. Do not call it from inside an async runtime. `cargo run --features local --example local_staging` asks whether certificates would
+  work here, against staging only. `webhostant::service` writes a systemd unit or shows a Windows service definition for starting it on boot; it never runs `systemctl`
+  and installs a file only when given that text's digest.
+- **SecretAnt** (feature `secretant`; `webhostant::secretant_source`). `SecretAntSecrets::new(|name| ...)` or `SecretAntStore::open(config)` is a `Secrets` source you pass to
+  `apply_approved` in place of `EnvSecrets`. A value that is empty or not UTF-8 counts as missing, and nothing prints a value.
+- **ConfigurAnt** (feature `configurant`; `webhostant::configurant_source`). `project_settings(&resolved, &app)` turns a resolved ConfigurAnt configuration into the `Config` that
+  `plan` takes (a schema value is matched by its `env` name, else its key; a value the schema marks secret is an error as a setting). `secret_sources(&resolved, &app)` returns
+  where each secret comes from (a reference such as `vault:TOKEN`), never a value.
 
 ## Write an adapter for another host
 
