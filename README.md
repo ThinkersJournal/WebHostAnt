@@ -128,7 +128,7 @@ command-line version (its flags are described at the top of `examples/deploy.rs`
 `Host::apply` and `apply_approved` read the target back before they return `Ok`, and an app that does not answer its health check is one of the things that fails that
 read-back: the call returns an error (`Error::ReadBackMismatch` with `health` among its details, inside `Error::ApplyFailed` when steps had run). So a program
 that uses `?` exits non-zero when the app is not healthy, and `Applied::read_back.healthy` is `true` in every `Ok`. (A test pins this:
-`an_app_that_reads_back_unhealthy_fails_the_apply`.) What "healthy" means is the target's answer; on Cloudflare it is the answer of the `HealthProbe` you passed to `CloudflareTarget::new`. The app is left as the apply left it; `ApplyFailed` carries the `rollback_point` (when the target can undo) to pass to `Host::rollback`, or plan and apply again. To look for the health detail, match `Error::ApplyFailed { cause, .. }` and then `Error::ReadBackMismatch { details }` and look for `"health"`.
+`an_app_that_reads_back_unhealthy_fails_the_apply`.) What "healthy" means is the target's answer; on Cloudflare it is the answer of the `HealthProbe` you passed to `CloudflareTarget::new`. The app is left as the apply left it; `ApplyFailed` carries the `rollback_point` (when the target can undo) to pass to `Host::rollback`, or plan and apply again. To look for the health detail, match `Error::ApplyFailed { cause, .. }` (`cause` is a `Box<Error>`: dereference it) and then `Error::ReadBackMismatch { details }` (`details` is a `Vec<String>`) and look for `"health"` in it.
 
 ## Other hosts and features
 
@@ -210,7 +210,7 @@ fn main() -> Result<(), webhostant::Error> {
 ### Secrets from SecretAnt (feature `secretant`)
 
 `SecretAntSecrets::new(closure)` or `SecretAntStore::open(config)` is a `Secrets` source you pass to `apply_approved` in place of `EnvSecrets`. The closure maps a
-name to `Option<secretant::SecretValue>`, so add `secretant` to your own `Cargo.toml` (the same version as the one webhostant uses) to name that type. A value that is empty
+name to `Option<secretant::SecretValue>`, so add `secretant = "0.2.6"` to your own `Cargo.toml` (the version webhostant uses; `cargo tree -i secretant` shows it) to name that type, and turn on webhostant's `secretant` feature as well. `secretant::SecretValue` and `webhostant::SecretValue` are two different types. A value that is empty
 or not UTF-8 counts as missing, and nothing prints a value.
 
 ```rust,ignore
@@ -225,7 +225,7 @@ let secrets = SecretAntSecrets::new(|name| {
 
 ### Settings from ConfigurAnt (feature `configurant`)
 
-`project_settings(&config, &app)` takes a `&configurant::config::Config` (a resolved ConfigurAnt configuration; add `configurant` to your own `Cargo.toml` to name it) and
+`project_settings(&config, &app)` takes a `&configurant::config::Config` (a resolved ConfigurAnt configuration; add `configurant = "0.14.1"` to your own `Cargo.toml`, the version webhostant uses, and turn on webhostant's `configurant` feature, to name it) and
 returns the `webhostant::Config` that `plan` takes. A schema value is matched by its `env` name, else its key; a value the schema marks secret is an error as a setting.
 `secret_sources(&config, &app)` returns a map from each secret's name to where it comes from (a reference such as `vault:TOKEN`), never a value.
 
