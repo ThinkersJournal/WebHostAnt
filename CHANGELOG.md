@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.4.5] — Tests: a fake fault for code that is never recorded
+
+New `fake::Fault::CodeNotRecorded` (a deploy-code step reports success and records no version) and a test that the conformance suite reports "changed code is redeployed, and read back". Kills the mutant that removes that check (re-run: 6 of 8 mutants of `changed_code_is_redeployed` caught). The other 19 survivors of the 12-16 mutation run in `conformance.rs` are independent re-checks of what `Host` already verifies, so no broken adapter can trip them while `Host` is correct; they are listed in the PR.
+
 ## [0.4.4] — CI
 
 The `deny` job runs cargo-deny from the checksummed release binary of CodeRipper's composite action (cargo-deny 0.20.2, SHA-256 checked, no Docker Hub pull, which throttles) instead of the EmbarkStudios Docker image. The job name, the checks and `deny.toml` are unchanged.
