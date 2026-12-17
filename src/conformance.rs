@@ -852,6 +852,13 @@ mod tests {
     }
 
     #[test]
+    fn code_that_is_never_recorded_is_caught() {
+        assert!(
+            checks(Fault::CodeNotRecorded).contains(&"changed code is redeployed, and read back")
+        );
+    }
+
+    #[test]
     fn a_restore_that_does_nothing_is_caught() {
         assert!(
             checks(Fault::RestoreDoesNothing)
