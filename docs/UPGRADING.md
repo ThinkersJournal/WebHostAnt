@@ -3,6 +3,11 @@
 What a caller has to change between versions. Read from `CHANGELOG.md`; the versions are the ones in its headings. A version not listed here needs no change from a caller.
 Before 1.0 the second number is the major one, so each `0.n.0` below is a breaking release.
 
+## To the release that takes ConfigurAnt 0.14.1 (from 0.4.7)
+
+- **Only with the `configurant` feature.** ConfigurAnt moves from 0.11.0 to 0.14.1 and `project_settings` and `secret_sources` take its `Config`, so your own `configurant` dependency must be 0.14 as well. ConfigurAnt 0.14 is breaking for its `persistant` feature, which webhostant does not use.
+- Also moved: httpant-client 0.10.2 (internal), tokio 1.54.2, rcgen 0.14.12 (tests only). No change for a caller.
+
 ## To 0.4 (from 0.3)
 
 - **Only with the `configurant` or `secretant` feature.** ConfigurAnt moves from 0.10.0 to 0.11.0 and SecretAnt from 0.1.5 to 0.2.6, and types of both are in the public API
