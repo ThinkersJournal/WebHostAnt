@@ -2,18 +2,18 @@
 
 [[allow]]
 check = "SEC-012"
-file = "src/conformance.rs"
-symbol = "Profile"
-reason = "false positive: `secret` is the NAME the suite gives its one secret (default `API_TOKEN`), never a value. Owner: webhostant lane. Remove when CodeRipper's type-aware SEC-012 lands."
-
-[[allow]]
-check = "SEC-012"
 file = "src/host.rs"
-symbol = "ReadBack"
+symbol = "src/host.rs:ReadBack"
 reason = "false positive: `secret_names` holds secret NAMES confirmed on the target, documented as never a value. Owner: webhostant lane. Remove when CodeRipper's type-aware SEC-012 lands."
 
 [[allow]]
 check = "SEC-012"
 file = "src/target.rs"
-symbol = "Observed"
+symbol = "src/target.rs:Observed"
 reason = "false positive: `secret_names` holds the NAMES of secrets that exist, documented as never values. Owner: webhostant lane. Remove when CodeRipper's type-aware SEC-012 lands."
+
+[[allow]]
+check = "SUP-017"
+file = ".github/workflows/real-cloudflare.yml"
+symbol = "real-cloudflare:runner"
+reason = "this job needs our own registered machine, not a GPU: it runs tests/real_cloudflare.rs against the D6 Cloudflare test account with wrangler 4.141.0 and Node on PATH, which hosted runners do not provide (CireSnave 2026-10-16: a test that cannot run on GitHub runs on a self-hosted runner). Read from the workflow header. It is workflow_dispatch-only (never pull_request), runs for refs/heads/main only, uses the real-cloudflare environment and read-only token permissions. Owner: webhostant lane."

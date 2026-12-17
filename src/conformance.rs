@@ -58,12 +58,22 @@ pub struct Failure {
 /// `BASE_URL` and a secret called `API_TOKEN`. A target that accepts only certain setting names (a local server takes `FILES` and `BIND`, not
 /// `BASE_URL`) or that holds no secrets passes its own [`Profile`] to [`run_with`]; checks for an operation the target declares `No` are skipped
 /// (the target still has to refuse it as an error, which a check proves).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct Profile {
     /// The setting the suite sets and reads back.
     pub setting: (String, String),
     /// The secret the suite sets, or `None` for a target that holds no secrets.
     pub secret: Option<String>,
+}
+
+/// Shows the setting and the secret's NAME (the suite's one secret, never a value: the suite's own canary value is not stored here).
+impl std::fmt::Debug for Profile {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Profile")
+            .field("setting", &self.setting)
+            .field("secret_name", &self.secret)
+            .finish()
+    }
 }
 
 impl Default for Profile {
