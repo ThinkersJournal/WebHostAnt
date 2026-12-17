@@ -316,3 +316,22 @@ mod env_tests {
         );
     }
 }
+
+#[cfg(test)]
+mod survivor_tests {
+    use super::*;
+
+    #[test]
+    fn an_app_manifest_reports_its_id() {
+        assert_eq!(AppManifest::new("my-app").id(), "my-app");
+    }
+
+    #[test]
+    fn debug_output_never_carries_a_secret_value() {
+        let shown = format!("{:?}", SecretValue::new("hunter2"));
+        assert!(shown.contains("redacted"), "{shown}");
+        assert!(!shown.contains("hunter2"));
+        let env = format!("{:?}", EnvSecrets::new());
+        assert!(env.contains("EnvSecrets"), "{env}");
+    }
+}

@@ -58,12 +58,22 @@ pub struct Failure {
 /// `BASE_URL` and a secret called `API_TOKEN`. A target that accepts only certain setting names (a local server takes `FILES` and `BIND`, not
 /// `BASE_URL`) or that holds no secrets passes its own [`Profile`] to [`run_with`]; checks for an operation the target declares `No` are skipped
 /// (the target still has to refuse it as an error, which a check proves).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct Profile {
     /// The setting the suite sets and reads back.
     pub setting: (String, String),
     /// The secret the suite sets, or `None` for a target that holds no secrets.
     pub secret: Option<String>,
+}
+
+/// Shows the setting and whether the suite sets a secret, and leaves the secret field out (it is a name, but a field called `secret` stays out of `Debug`).
+impl std::fmt::Debug for Profile {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Profile")
+            .field("setting", &self.setting)
+            .field("has_secret", &self.secret.is_some())
+            .finish()
+    }
 }
 
 impl Default for Profile {
@@ -848,6 +858,79 @@ mod tests {
         assert!(
             checks(Fault::DomainNotBound)
                 .contains(&"a declared domain is bound, proven by read-back, and not bound twice")
+        );
+    }
+
+    #[test]
+    fn code_that_is_never_recorded_is_caught() {
+        assert!(
+            checks(Fault::CodeNotRecorded).contains(&"changed code is redeployed, and read back")
+        );
+    }
+
+    fn details(fault: Fault, check: &str) -> Vec<String> {
+        run(build(fault))
+            .into_iter()
+            .filter(|f| f.check == check)
+            .map(|f| f.detail)
+            .collect()
+    }
+
+    #[test]
+    fn a_host_that_loses_state_after_the_read_back_fails_the_re_plans() {
+        let lost = |check: &str, text: &str| {
+            let found = details(Fault::ForgetsAfterReadBack, check);
+            assert!(found.iter().any(|d| d.contains(text)), "{check}: {found:?}");
+        };
+        lost(
+            "changed code is redeployed, and read back",
+            "a re-plan is not empty",
+        );
+        lost(
+            "apply is proven by read-back, and idempotent",
+            "a second plan still has steps after a successful apply",
+        );
+        lost(
+            "a declared domain is bound, proven by read-back, and not bound twice",
+            "a second plan is not empty",
+        );
+    }
+
+    #[test]
+    fn a_host_that_never_shows_progress_fails_the_resume_check() {
+        let found = details(
+            Fault::ForgetsProgress,
+            "a failed apply says which steps ran, and a re-run finishes it",
+        );
+        assert!(
+            found
+                .iter()
+                .any(|d| d.contains("a re-plan after a partial apply repeats finished steps")),
+            "{found:?}"
+        );
+    }
+
+    #[test]
+    fn a_target_that_already_holds_the_app_is_not_an_empty_target() {
+        let p = Profile::default();
+        let (name, value) = p.setting.clone();
+        let secret = p.secret.clone();
+        let found = run_with(&p, |scenario| {
+            let t = FakeTarget::new().already_holding((&name, &value), secret.as_deref());
+            match scenario {
+                Scenario::Empty => t,
+                Scenario::HoldsOtherApp => t.holding_other_app(),
+                Scenario::SecretsUnsupported => t.with_secrets_support(Support::No),
+                Scenario::Unreachable => t.unreachable(),
+                Scenario::FailsLastStepOnce => t.failing_step_once(2),
+                Scenario::DropsAfterApply => t.going_down_after(3),
+            }
+        });
+        assert!(
+            found
+                .iter()
+                .any(|f| f.detail.contains("an empty target produced an empty plan")),
+            "{found:?}"
         );
     }
 

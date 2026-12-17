@@ -207,3 +207,51 @@ pub trait Target {
     /// Everything the target has logged so far. The conformance suite searches this for leaked secrets.
     fn diagnostics(&self) -> String;
 }
+
+#[cfg(test)]
+mod survivor_tests {
+    use super::*;
+
+    struct Minimal;
+    impl Target for Minimal {
+        fn name(&self) -> &str {
+            "minimal"
+        }
+        fn supports(&self, _op: Op) -> Support {
+            Support::No
+        }
+        fn locate(&self, _app_id: &str) -> Result<Presence, Error> {
+            Ok(Presence::Absent)
+        }
+        fn observe(&self, _app_id: &str) -> Result<Observed, Error> {
+            Ok(Observed::default())
+        }
+        fn apply_step(
+            &mut self,
+            _id: &str,
+            _step: &Step,
+            _secret: Option<&SecretValue>,
+        ) -> Result<(), Error> {
+            Ok(())
+        }
+        fn diagnostics(&self) -> String {
+            String::new()
+        }
+    }
+
+    #[test]
+    fn the_default_restore_refuses() {
+        let snapshot = Snapshot {
+            existed: false,
+            observed: Observed::default(),
+            handle: None,
+        };
+        assert!(matches!(
+            Minimal.restore("a", &snapshot),
+            Err(Error::Unsupported {
+                op: Op::Restore,
+                ..
+            })
+        ));
+    }
+}

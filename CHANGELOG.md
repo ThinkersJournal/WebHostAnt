@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.4.7] — Fix the two Medium sweep findings; an upgrading note
+
+`conformance::Profile` has a hand-written `Debug` (it prints the setting and whether a secret is set, and leaves the secret field out) instead of a derived one, so SEC-012 no longer needs a waiver for it. `.coderipper.toml`: the SEC-012 waivers for `Profile`, `ReadBack` and `Observed` are removed (`Profile` is fixed in code; the other two types are not flagged by the sweep at all, with either the old or the corrected key, so there was nothing to suppress), and SUP-017 is waived for `real-cloudflare.yml` with the reason (a registered machine with wrangler, not a GPU). No behaviour change beyond the text `Profile` prints.
+
+`docs/UPGRADING.md` says what a caller changes between 0.1, 0.2, 0.3 and 0.4, read from the changelog. It also corrects two earlier notes: 0.4.3 said its tests killed 14 of the 20 `conformance.rs` survivors (they killed all 15 survivors outside `conformance.rs`; `conformance.rs` had 19), and 0.4.5 said the other 19 survivors could not be tripped by any adapter (11 could not; of the other 7, 0.4.6 kills 6 with new fake faults and the seventh turned out to be guarded by `Host` too; see `docs/MUTATION.md`). No code change.
+
+## [0.4.6] — Docs and tests: the mutation record, fake faults, coderipper repin
+
+`docs/MUTATION.md` records the 2026-12-16 mutation run over the core contract files (261 mutants), what killed the survivors and why 12 `conformance.rs` survivors cannot be reached by an adapter. New `fake::Fault::ForgetsAfterReadBack` and `ForgetsProgress` and `FakeTarget::already_holding` kill 6 more survivors (re-run: 35 of 40 caught, the 5 missed are the Host-guarded ones). CI: the portfolio workflow is pinned at coderipper v0.52.4. No behaviour change in the library.
+
+## [0.4.5] — Tests: a fake fault for code that is never recorded
+
+New `fake::Fault::CodeNotRecorded` (a deploy-code step reports success and records no version) and a test that the conformance suite reports "changed code is redeployed, and read back". Kills the mutant that removes that check (re-run: 6 of 8 mutants of `changed_code_is_redeployed` caught). The other 19 survivors of the 12-16 mutation run in `conformance.rs` are independent re-checks of what `Host` already verifies, so no broken adapter can trip them while `Host` is correct; they are listed in the PR.
+
+## [0.4.4] — CI
+
+The `deny` job runs cargo-deny from the checksummed release binary of CodeRipper's composite action (cargo-deny 0.20.2, SHA-256 checked, no Docker Hub pull, which throttles) instead of the EmbarkStudios Docker image. The job name, the checks and `deny.toml` are unchanged.
+
+— lane: coderipper
+
+## [0.4.3] — Tests: kill the mutation survivors outside the conformance suite
+
+A cargo-mutants run over host, manifest, probe, conformance, target and fake (261 mutants, 2026-12-16) left 34 missed. Ten new tests kill 14 of them (a plan and a rollback point report their app, a failed first step keeps a point that records one attempt, a rollback point with a bad setting name is refused, a manifest reports its id, Debug never shows a secret value, a plain http URL is refused, the default restore refuses, the fake names itself and refuses writes over another app); a rerun of those 48 mutants: 44 caught, 4 unviable, 0 missed. 20 survivors remain in `conformance.rs`: killing them needs new broken-adapter faults in `FakeTarget`. No behaviour change.
+
 ## [0.4.2] — Declare Rust 1.95 and build docs.rs with every feature; document Render, domains, local serving, SecretAnt and ConfigurAnt
 
 `rust-version = "1.95"` (checked: builds on 1.95 with every feature, refused on 1.94; the optional `secretant` and `configurant` features need it), `[package.metadata.docs.rs] all-features`, and a refreshed crate description. The README gains "A failed health check" (an unhealthy read-back already fails the apply; a new test, `an_app_that_reads_back_unhealthy_fails_the_apply`, pins it) and "Other hosts and features". No behaviour change.
