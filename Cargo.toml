@@ -1,6 +1,6 @@
 [package]
 name = "webhostant"
-version = "0.4.3"
+version = "0.4.4"
 edition = "2024"
 rust-version = "1.95"
 description = "Deploy a web app to a host and prove it is there: plan, apply, read back, with a conformance suite for host adapters. Adapters: Cloudflare Workers, Render, and this machine (feature `local`); Cloudflare is unverified against a real account."
