@@ -66,12 +66,12 @@ pub struct Profile {
     pub secret: Option<String>,
 }
 
-/// Shows the setting and the secret's NAME (the suite's one secret, never a value: the suite's own canary value is not stored here).
+/// Shows the setting and whether the suite sets a secret, and leaves the secret field out (it is a name, but a field called `secret` stays out of `Debug`).
 impl std::fmt::Debug for Profile {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Profile")
             .field("setting", &self.setting)
-            .field("secret_name", &self.secret)
+            .field("has_secret", &self.secret.is_some())
             .finish()
     }
 }
