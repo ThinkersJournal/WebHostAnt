@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.5.1] — CI
+
+The `deny` job's cargo-deny action is repinned to the fix that restores the Docker action's `--all-features` default (coderipper 0.52.7); the job name, the checks and `deny.toml` are unchanged.
+
 ## [0.5.0] — **BREAKING**: take ConfigurAnt 0.14.1, HTTPAnt client 0.10.2, tokio 1.54.2, rcgen 0.14.12
 
 ConfigurAnt 0.11.0 to 0.14.1 (0.14.0 was never published), httpant-client 0.9.10 to 0.10.2, tokio 1.54.2 and rcgen 0.14.12 (a test dependency), with `Cargo.lock`. ConfigurAnt 0.14 is breaking only for users of its `persistant` feature; webhostant does not use it (no `persistant` package is in the lock before or after). Types of ConfigurAnt are in the public API of the `configurant` feature, so a caller who names them must be on 0.14 too (see `docs/UPGRADING.md`). No source change was needed; verified with all features: check, tests, clippy, fmt. README: the versions of `secretant` and `configurant` to pin, the payload types of the failed-health match, and that the two `SecretValue` types differ, after a fresh-eyes re-trial of "Other hosts and features" (5 of 5 programs compiled on the first check).
