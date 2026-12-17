@@ -27,6 +27,8 @@ pub enum Fault {
     RestoreDoesNothing,
     /// A bind step reports success and binds nothing.
     DomainNotBound,
+    /// A deploy-code step reports success and records no version.
+    CodeNotRecorded,
     /// `tls_status` answers with an empty status when the host cannot be reached.
     TlsEmptyInsteadOfError,
     /// Reports an app it did not create as its own, so a plan goes ahead over it.
@@ -215,7 +217,9 @@ impl Target for FakeTarget {
                 self.log.push(format!("bound {name}"));
             }
             Step::DeployCode { version } => {
-                self.code_version = Some(version.clone());
+                if self.fault != Fault::CodeNotRecorded {
+                    self.code_version = Some(version.clone());
+                }
                 self.log.push("deployed code".to_string());
             }
             Step::DeleteSecret { name } => {
