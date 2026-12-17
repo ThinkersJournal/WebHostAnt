@@ -1,3 +1,3 @@
-kind: Tests: fake faults for a host that loses state after the read-back
+kind: Docs and tests: the mutation record, fake faults, coderipper repin
 ---
-New `fake::Fault::ForgetsAfterReadBack` and `ForgetsProgress` and builder `FakeTarget::already_holding`, with tests that the conformance suite reports the re-plan after a code deploy, the second plan after an apply, the second plan with a domain, the repeated steps after a partial apply, and an "empty" target that already holds the app. Also CI: the portfolio workflow is pinned at coderipper v0.52.4. No behaviour change in the library.
+`docs/MUTATION.md` records the 2026-12-16 mutation run over the core contract files (261 mutants), what killed the survivors and why 12 `conformance.rs` survivors cannot be reached by an adapter. New `fake::Fault::ForgetsAfterReadBack` and `ForgetsProgress` and `FakeTarget::already_holding` kill 6 more survivors (re-run: 35 of 40 caught, the 5 missed are the Host-guarded ones). CI: the portfolio workflow is pinned at coderipper v0.52.4. No behaviour change in the library.

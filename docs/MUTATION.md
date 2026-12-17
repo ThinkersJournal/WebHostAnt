@@ -1,6 +1,6 @@
 # Mutation testing record
 
-`cargo mutants --all-features` over `src/host.rs`, `manifest.rs`, `probe.rs`, `conformance.rs`, `target.rs` and `fake.rs`, at `main` 9a7c2bc (0.4.2), 2026-12-16.
+`cargo mutants --all-features` over `src/host.rs`, `manifest.rs`, `probe.rs`, `conformance.rs`, `target.rs` and `fake.rs`, at `main` 9a7c2bc (0.4.2); the later columns are re-runs at 0.4.5 and after, 2026-12-16.
 The full crate has 817 mutants and was not run to the end (about a minute each behind the build slots); this scope is 261 mutants.
 
 | Result | Count |
@@ -13,30 +13,19 @@ The full crate has 817 mutants and was not run to the end (about a minute each b
 What was done with the 34 missed:
 
 - **15 outside `conformance.rs`: killed** by the `survivor_tests` modules (0.4.3). Re-run of those mutants: 44 caught, 4 unviable, 0 missed.
-- **1 in `conformance.rs` killed** (0.4.4 or later): `changed_code_is_redeployed` replaced by `()`, by the new `fake::Fault::CodeNotRecorded`. Re-run of that function: 6 of 8 caught.
-- **18 in `conformance.rs` remain**, below. The reasoning is from reading each check against `Host` and `FakeTarget`, not from a run that proves it. "Equivalent" means: while `Host` is correct, `Host` fails or refuses first, so no adapter reaches the line the mutant changes.
+- **7 in `conformance.rs` killed** by new faults in `FakeTarget`. `changed_code_is_redeployed` replaced by `()`: `Fault::CodeNotRecorded` (re-run: 6 of 8 caught). `:166`, `:230`, `:703` (the re-plan after a code deploy, the second plan after an apply, the second plan with a domain): `Fault::ForgetsAfterReadBack`. `:447` and `:465` (the resume check): `Fault::ForgetsProgress`. `:181` (`plan_is_inert`): `FakeTarget::already_holding`. Re-run of the five functions touched (40 mutants): 35 caught, 5 missed, and the 5 are the ones below.
+- **12 in `conformance.rs` remain**, all equivalent: none can be tripped by an adapter while `Host` is correct. The reasoning is from reading each check against `Host` and `FakeTarget`, not a proof. "Equivalent" means `Host` fails or refuses first, so no adapter reaches the line the mutant changes. The re-run above agrees for `:162`, `:216`, `:217`, `:680`, `:692`: they were missed even with the new faults in place.
 
-## Equivalent while `Host` is correct (11)
+## Equivalent while `Host` is correct (12)
 
 | Mutant | Why no adapter can reach it |
 |---|---|
 | `:162` guard `o.code_version == Some(version)` is `true` | `Host`'s read-back already fails an apply whose code version is wrong, so the check never sees a mismatch. |
-| `:216`, `:217` `\|\|` becomes `&&` in `apply_is_proven_and_idempotent` | `Host`'s read-back already fails an apply whose settings, secret names or health are wrong. |
+| `:216`, `:217` `||` becomes `&&` in `apply_is_proven_and_idempotent` | `Host`'s read-back already fails an apply whose settings, secret names or health are wrong. |
 | `:286` `missing_secret_acts_nothing` is `()`; `:300` guard `&name == secret` is `true` | `Host` raises `MissingSecret` before it calls the target, and the profile has one secret, so the name is always that secret. Only a target that changes by itself over time could trip the check. |
-| `:415` `undo_is_stated_up_front` is `()` | `Host::can_roll_back` and `Plan::undoable` are derived from the target's own `supports(Restore)`, so they cannot disagree with it. |
+| `:415` `undo_is_stated_up_front` is `()`; `:432` guard `rollback_point.is_some() != can` is `false` | `Host::can_roll_back`, `Plan::undoable` and whether an `Applied` carries a rollback point are all derived from the target's own `supports(Restore)`, so they cannot disagree with it. |
 | `:480` `gone` is `true`; `:537` guard `gone(&host)` is `true` | `Host::rollback` compares presence with the snapshot before it answers `Restored`, so a target that did not remove the app is already `Unknown`. |
 | `:551` `rollback_never_claims_more_than_it_knows` is `()` | `Unknown` comes from `Host::rollback`'s own read-back on an unreachable host, not from the adapter. |
 | `:680`, `:692` domain guards are `true` | `Host`'s read-back already fails an apply whose bound domains are wrong. |
 
-## Open: a broken adapter could trip these, and no fault is written yet (7)
-
-| Mutant | The fault that would kill it |
-|---|---|
-| `:166` guard `again.is_empty()` is `true` (re-plan after a code deploy) | an adapter whose `observe` stops reporting the code version after the apply read-back |
-| `:181` guard `plan.is_empty()` is `false` (`plan_is_inert`) | an adapter that says an empty target already holds the app, so the plan is empty |
-| `:230` guard `!p.is_empty()` is `false` (second plan after apply) | an adapter whose `observe` changes after the read-back, so a second plan is not empty |
-| `:432` guard `rollback_point.is_some() != can` is `false` | an adapter that supports `Restore` but returns no snapshot |
-| `:447` `failed_apply_is_visible_and_resumable` is `()`; `:465` guard `again.steps().len() >= total` is `false` | an adapter whose `observe` forgets the finished steps after a failed apply, so a re-plan repeats them |
-| `:703` guard `p.is_empty()` is `true` (second plan with a domain) | an adapter that reports the bound domain differently on a later `observe` |
-
-These are the next rows if anyone wants the conformance suite itself held to a mutation score. Never commit `mutants.out`.
+If someone wants the conformance suite itself held to a mutation score, the way to kill these is a test that mutates `Host`, not a new adapter fault. Never commit `mutants.out`.
