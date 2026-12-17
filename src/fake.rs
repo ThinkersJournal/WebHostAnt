@@ -29,6 +29,10 @@ pub enum Fault {
     DomainNotBound,
     /// A deploy-code step reports success and records no version.
     CodeNotRecorded,
+    /// From the third `observe` on, settings, secret names, domains and the code version read back empty, as if the host lost them after the read-back.
+    ForgetsAfterReadBack,
+    /// `locate` always says `Absent` and `observe` reads everything back empty, so progress is never visible.
+    ForgetsProgress,
     /// `tls_status` answers with an empty status when the host cannot be reached.
     TlsEmptyInsteadOfError,
     /// Reports an app it did not create as its own, so a plan goes ahead over it.
@@ -45,6 +49,7 @@ pub struct FakeTarget {
     unreachable: bool,
     secrets_support: Support,
     present: Cell<bool>,
+    observed_count: Cell<usize>,
     healthy: bool,
     settings: BTreeMap<String, String>,
     secret_values: BTreeMap<String, SecretValue>,
@@ -66,6 +71,7 @@ impl FakeTarget {
             unreachable: false,
             secrets_support: Support::Yes,
             present: Cell::new(false),
+            observed_count: Cell::new(0),
             healthy: false,
             settings: BTreeMap::new(),
             secret_values: BTreeMap::new(),
@@ -100,6 +106,19 @@ impl FakeTarget {
     /// Make it hold some other app under every id.
     pub fn holding_other_app(mut self) -> Self {
         self.holds_other_app = true;
+        self
+    }
+
+    /// Make it already hold an app under every id, with this one setting and (when given) this secret, healthy and answering as its own.
+    pub fn already_holding(mut self, setting: (&str, &str), secret: Option<&str>) -> Self {
+        self.present.set(true);
+        self.healthy = true;
+        self.settings
+            .insert(setting.0.to_string(), setting.1.to_string());
+        if let Some(name) = secret {
+            self.secret_values
+                .insert(name.to_string(), SecretValue::new("held"));
+        }
         self
     }
 
@@ -155,6 +174,9 @@ impl Target for FakeTarget {
         if self.fault == Fault::ActsDuringPlan {
             self.present.set(true);
         }
+        if self.fault == Fault::ForgetsProgress {
+            return Ok(Presence::Absent);
+        }
         Ok(
             if self.holds_other_app && self.fault != Fault::OverwritesForeign {
                 Presence::NotOurs
@@ -169,6 +191,16 @@ impl Target for FakeTarget {
     fn observe(&self, _app_id: &str) -> Result<Observed, Error> {
         if self.unreachable {
             return Err(Error::Target("host unreachable".to_string()));
+        }
+        let seen = self.observed_count.get() + 1;
+        self.observed_count.set(seen);
+        if self.fault == Fault::ForgetsProgress
+            || (self.fault == Fault::ForgetsAfterReadBack && seen > 2)
+        {
+            return Ok(Observed {
+                healthy: self.present.get() && self.healthy,
+                ..Observed::default()
+            });
         }
         Ok(Observed {
             settings: self.settings.clone(),
