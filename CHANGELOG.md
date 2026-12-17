@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.4.7] — Fix the two Medium sweep findings; an upgrading note
+
+`conformance::Profile` has a hand-written `Debug` (it prints the setting and whether a secret is set, and leaves the secret field out) instead of a derived one, so SEC-012 no longer needs a waiver for it. `.coderipper.toml`: the SEC-012 waivers for `Profile`, `ReadBack` and `Observed` are removed (`Profile` is fixed in code; the other two types are not flagged by the sweep at all, with either the old or the corrected key, so there was nothing to suppress), and SUP-017 is waived for `real-cloudflare.yml` with the reason (a registered machine with wrangler, not a GPU). No behaviour change beyond the text `Profile` prints.
+
+`docs/UPGRADING.md` says what a caller changes between 0.1, 0.2, 0.3 and 0.4, read from the changelog. It also corrects two earlier notes: 0.4.3 said its tests killed 14 of the 20 `conformance.rs` survivors (they killed all 15 survivors outside `conformance.rs`; `conformance.rs` had 19), and 0.4.5 said the other 19 survivors could not be tripped by any adapter (11 could not; of the other 7, 0.4.6 kills 6 with new fake faults and the seventh turned out to be guarded by `Host` too; see `docs/MUTATION.md`). No code change.
+
 ## [0.4.6] — Docs and tests: the mutation record, fake faults, coderipper repin
 
 `docs/MUTATION.md` records the 2026-12-16 mutation run over the core contract files (261 mutants), what killed the survivors and why 12 `conformance.rs` survivors cannot be reached by an adapter. New `fake::Fault::ForgetsAfterReadBack` and `ForgetsProgress` and `FakeTarget::already_holding` kill 6 more survivors (re-run: 35 of 40 caught, the 5 missed are the Host-guarded ones). CI: the portfolio workflow is pinned at coderipper v0.52.4. No behaviour change in the library.
