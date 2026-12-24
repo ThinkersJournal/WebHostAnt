@@ -184,9 +184,9 @@ fn main() -> Result<(), webhostant::Error> {
 
 ### Serve from this machine (feature `local`)
 
-`webhostant::local_target::LocalTarget` serves a folder with WebServAnt. It takes three settings, `FILES` (the folder), `BIND` (`ip:port`, loopback unless `allow_non_loopback()`)
+`webhostant::local_target::LocalTarget` serves a folder with WebServAnt. It takes three settings, `FILES` (the folder), `BIND` (`ip:port`, optional: without it the site listens on loopback at a free port; loopback unless `allow_non_loopback()`)
 and `PROXY` (`/prefix=http://upstream`), and the `ACME_*` settings for automatic certificates (`ACME_CONTACT` is the switch; Let's Encrypt **staging** is the default
-authority). It supports `Create`, `SetSetting`, `Restore` and `ReadTls`; secrets, domains and code upload are refused. Do not call it from inside an async runtime. Planning
+authority). It supports `Create`, `SetSetting`, `Restore` and `ReadTls`; secrets, domains and code upload are refused. The site keeps serving for as long as the `LocalTarget` lives, and dropping it stops it. Do not call it from inside an async runtime. Planning
 makes no network call by design (it reads the target's own state only); no test pins that. `cargo run --features local --example local_staging` asks whether certificates would work here, against staging only. `webhostant::service` writes a
 systemd unit or shows a Windows service definition for starting it on boot; it never runs `systemctl` and installs a file only when given that text's digest.
 
@@ -333,6 +333,7 @@ What each method must do:
 - `locate`: `Absent`, `Ours`, or `NotOurs` (something else is under this id, so mark what you create). A host you cannot reach is an `Err`, never `Absent`.
 - `observe`: read from the host itself, without your own marker. The host library calls it only after `locate` said `Ours`.
 - `locate` and `observe` must change nothing, and must not add to `diagnostics`.
+- `Target` has no `Send`, `Sync` or `'static` bound.
 - `apply_step`: make one change. `secret` is `Some` only for `Step::SetSecret`; read it with `SecretValue::expose` (a `&str`) and never log it. The same step may be applied
   twice (the suite re-applies a whole plan, `Create` included), and the second time must succeed and change nothing.
 - `Op::DeployCode`: answer `Yes` only if `apply_step` handles `Step::DeployCode` and `observe` then reports that `version` in `code_version`; otherwise answer `No`

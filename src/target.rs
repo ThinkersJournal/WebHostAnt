@@ -147,6 +147,24 @@ pub struct TlsStatus {
 }
 
 /// A place an app can be put. `locate` and `observe` take `&self` so planning cannot change a target.
+///
+/// There is no `Send`, `Sync` or `'static` bound: a target that holds an `Rc` is a valid target.
+///
+/// ```
+/// use std::rc::Rc;
+/// use webhostant::{Error, Observed, Op, Presence, Step, Support, Target};
+///
+/// struct NotSend(Rc<()>);
+/// impl Target for NotSend {
+///     fn name(&self) -> &str { "not-send" }
+///     fn supports(&self, _op: Op) -> Support { Support::No }
+///     fn locate(&self, _id: &str) -> Result<Presence, Error> { Ok(Presence::Absent) }
+///     fn observe(&self, _id: &str) -> Result<Observed, Error> { Ok(Observed::default()) }
+///     fn apply_step(&mut self, _id: &str, _s: &Step, _v: Option<&webhostant::SecretValue>) -> Result<(), Error> { Ok(()) }
+///     fn diagnostics(&self) -> String { String::new() }
+/// }
+/// let _ = NotSend(Rc::new(()));
+/// ```
 pub trait Target {
     /// A short stable name, for messages.
     fn name(&self) -> &str;

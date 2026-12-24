@@ -605,6 +605,21 @@ mod tests {
     }
 
     #[test]
+    fn without_bind_the_site_listens_on_a_free_loopback_port() {
+        // README: `BIND` is optional; without it the site listens on loopback at a free port.
+        let dir = site_folder();
+        let mut host = Host::new(target());
+        let app = AppManifest::new(ID).setting(FILES);
+        let config = Config::from([(FILES.to_string(), dir.path().display().to_string())]);
+        let plan = host.plan(&app, &config).unwrap();
+        host.apply_approved(&plan, &plan.digest(), &MapSecrets::new())
+            .unwrap();
+        let addr = host.target().address(ID).expect("running");
+        assert!(addr.ip().is_loopback(), "{addr}");
+        assert_ne!(addr.port(), 0);
+    }
+
+    #[test]
     fn a_changed_setting_restarts_the_site_once_and_a_second_plan_is_empty() {
         let dir = site_folder();
         let other = site_folder();
