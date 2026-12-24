@@ -605,6 +605,40 @@ mod tests {
     }
 
     #[test]
+    fn the_app_id_names_the_site_and_two_ids_are_two_sites() {
+        // README: the app id is the name the target holds a site under; two ids are two sites with their own addresses.
+        let dir = site_folder();
+        let mut host = Host::new(target());
+        let secrets = MapSecrets::new();
+        for id in ["one", "two"] {
+            let app = AppManifest::new(id).setting(FILES);
+            let config = Config::from([(FILES.to_string(), dir.path().display().to_string())]);
+            let plan = host.plan(&app, &config).unwrap();
+            host.apply_approved(&plan, &plan.digest(), &secrets)
+                .unwrap();
+        }
+        let one = host.target().address("one").expect("one is running");
+        let two = host.target().address("two").expect("two is running");
+        assert_ne!(one, two);
+        assert!(host.target().address("three").is_none());
+    }
+
+    #[test]
+    fn a_folder_that_does_not_exist_plans_fine_and_fails_the_apply() {
+        // README: `FILES` is not looked at when planning; an apply for a folder that is not there fails and does not report a healthy site.
+        let dir = site_folder();
+        let gone = dir.path().join("no-such-folder");
+        let mut host = Host::new(target());
+        let config = Config::from([(FILES.to_string(), gone.display().to_string())]);
+        let app = AppManifest::new(ID).setting(FILES);
+        let plan = host.plan(&app, &config).unwrap();
+        assert!(matches!(
+            host.apply_approved(&plan, &plan.digest(), &MapSecrets::new()),
+            Err(Error::ApplyFailed { .. })
+        ));
+    }
+
+    #[test]
     fn without_bind_the_site_listens_on_a_free_loopback_port() {
         // README: `BIND` is optional; without it the site listens on loopback at a free port.
         let dir = site_folder();
@@ -1054,6 +1088,16 @@ mod tests {
             .unwrap();
         }
         t
+    }
+
+    #[test]
+    fn without_acme_contact_the_site_has_no_automatic_certificates() {
+        // README: `ACME_CONTACT` is the switch; without it the site is plain HTTP and no authority is named anywhere.
+        let t = LocalTarget::new().unwrap();
+        let held = BTreeMap::from([(FILES.to_string(), ".".to_string())]);
+        let shown = format!("{:?}", t.site_of("app.test", &held).unwrap());
+        assert!(shown.contains("acme: None"), "{shown}");
+        assert!(!shown.contains("letsencrypt"), "{shown}");
     }
 
     #[test]

@@ -186,7 +186,7 @@ fn main() -> Result<(), webhostant::Error> {
 
 `webhostant::local_target::LocalTarget` serves a folder with WebServAnt. It takes three settings, `FILES` (the folder), `BIND` (`ip:port`, optional: without it the site listens on loopback at a free port; loopback unless `allow_non_loopback()`)
 and `PROXY` (`/prefix=http://upstream`), and the `ACME_*` settings for automatic certificates (`ACME_CONTACT` is the switch; Let's Encrypt **staging** is the default
-authority). It supports `Create`, `SetSetting`, `Restore` and `ReadTls`; secrets, domains and code upload are refused. The site keeps serving for as long as the `LocalTarget` lives, and dropping it stops it. Do not call it from inside an async runtime. Planning
+authority). It supports `Create`, `SetSetting`, `Restore` and `ReadTls`; secrets, domains and code upload are refused. The site keeps serving for as long as the `LocalTarget` lives; dropping it, or ending the program, stops it, and nothing else does. The app id names the site (one `LocalTarget` holds a site per id, and the id is the name a certificate is asked for). `FILES` is not read when planning, and an apply for a folder that is not there fails; give it as an absolute path, since what a relative one resolves against is WebServAnt's. Without `ACME_CONTACT` the site is plain HTTP. Do not call it from inside an async runtime. Planning
 makes no network call by design (it reads the target's own state only); no test pins that. `cargo run --features local --example local_staging` asks whether certificates would work here, against staging only. `webhostant::service` writes a
 systemd unit or shows a Windows service definition for starting it on boot; it never runs `systemctl` and installs a file only when given that text's digest.
 

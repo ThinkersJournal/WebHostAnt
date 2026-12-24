@@ -33,7 +33,7 @@ If someone wants the conformance suite itself held to a mutation score, the way 
 ## Re-run at 4aa9c55 (0.5.1 plus the audit's new tests), 2026-12-24
 
 Same scope (`host.rs`, `manifest.rs`, `probe.rs`, `conformance.rs`, `target.rs`, `fake.rs`, `--all-features`), own `CARGO_TARGET_DIR`, baseline passed first (123 s build, 43 s test), `--list` gave 276 mutants, output kept outside the repo.
-Printed result: **276 tested in 2 h: 219 caught, 16 missed, 39 unviable, 2 timeouts.** The two timeouts are `probe.rs:67` (`||` to `&&`, `>=` to `<`), both an infinite loop, so detected.
+Printed result **at 4aa9c55**: **276 tested in 2 h: 219 caught, 16 missed, 39 unviable, 2 timeouts.** The two timeouts are `probe.rs:67` (`||` to `&&`, `>=` to `<`), expected to be infinite loops, but **unconfirmed**: the run's automatic limit was 217 s against a 43 s baseline test, and a rerun with a longer limit is queued.
 
 The 16 missed: 12 are the equivalent-while-`Host`-is-correct set above (line numbers moved by ten: `:172`, `:226`, `:227`, `:296`, `:310`, `:425`, `:442`, `:490`, `:547`, `:561`, `:690`, `:702`), and four are new to this record:
 
@@ -44,4 +44,4 @@ The 16 missed: 12 are the equivalent-while-`Host`-is-correct set above (line num
 | `fake.rs:201:45` `&&` to `\|\|` in the same read-back | Equivalent: with `Fault::ForgetsProgress` alone, `present` and `healthy` are set and cleared together (`Create`, `restore`), so the two forms never differ. |
 | `conformance.rs:530` `failed_apply_can_be_rolled_back` is `()` | Equivalent while `Host` is correct, for the reason of `:480`/`:537`: `Host` builds the rollback point and its own read-back answers `Unknown` for an app that is still there. |
 
-The record was taken at 4aa9c55; the two kills are in the next commit and were shown to fail with the behaviour broken in a scratch copy, not by re-running the 276.
+Counts are for 4aa9c55. The two kills came later, in tests at 5ea0b71, each shown to fail with the behaviour broken by hand in a scratch copy; the 276 were not re-run, so there is no combined number. The 14 equivalents (12 old, 2 new) are reasoned from reading the checks against `Host` and `FakeTarget`, not proven.
