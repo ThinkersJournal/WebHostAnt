@@ -295,6 +295,14 @@ mod survivor_tests {
     }
 
     #[test]
+    fn observed_and_snapshot_derive_what_the_readme_says() {
+        // README: `Observed` and `Snapshot` derive `Debug`, `Clone`, `PartialEq` and `Eq`. This stops compiling if one is dropped.
+        fn has<T: std::fmt::Debug + Clone + PartialEq + Eq>() {}
+        has::<Observed>();
+        has::<Snapshot>();
+    }
+
+    #[test]
     fn the_default_tls_status_refuses() {
         assert!(matches!(
             Minimal.tls_status("a"),

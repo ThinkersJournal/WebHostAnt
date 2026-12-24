@@ -190,6 +190,10 @@ authority). It supports `Create`, `SetSetting`, `Restore` and `ReadTls`; secrets
 makes no network call by design (it reads the target's own state only); no test pins that. `cargo run --features local --example local_staging` asks whether certificates would work here, against staging only. `webhostant::service` writes a
 systemd unit or shows a Windows service definition for starting it on boot; it never runs `systemctl` and installs a file only when given that text's digest.
 
+`plan.digest()` is a `String`; `apply_approved` takes it as `&str` and returns `Error::PlanChanged`, touching nothing, when the plan no longer matches it. With no secrets declared,
+pass an empty `MapSecrets::new()`. A `Host` owns its target, so dropping the `Host` stops the site. After an apply you can plan again on the same `Host`: a changed setting plans one
+`SetSetting`, and applying it restarts the site. `Observed` and `Snapshot` derive `Debug`, `Clone`, `PartialEq` and `Eq`; `Target` itself needs none of them.
+
 ```rust,no_run
 # #[cfg(feature = "local")]
 # mod demo {
