@@ -33,7 +33,7 @@ If someone wants the conformance suite itself held to a mutation score, the way 
 ## Re-run at 4aa9c55 (0.5.1 plus the audit's new tests), 2026-12-24
 
 Same scope (`host.rs`, `manifest.rs`, `probe.rs`, `conformance.rs`, `target.rs`, `fake.rs`, `--all-features`), own `CARGO_TARGET_DIR`, baseline passed first (123 s build, 43 s test), `--list` gave 276 mutants, output kept outside the repo.
-Printed result **at 4aa9c55**: **276 tested in 2 h: 219 caught, 16 missed, 39 unviable, 2 timeouts.** The two timeouts are `probe.rs:67` (`||` to `&&`, `>=` to `<`), expected to be infinite loops, but **unconfirmed**: the run's automatic limit was 217 s against a 43 s baseline test, and a rerun with a longer limit is queued.
+Printed result **at 4aa9c55**: **276 tested in 2 h: 219 caught, 16 missed, 39 unviable, 2 timeouts.** The two timeouts are `probe.rs:67` (`||` to `&&`, `>=` to `<`), expected to be infinite loops, but **unconfirmed**: the run's automatic limit was 217 s against a 43 s baseline test, and a rerun at 5ea0b71 with `--timeout 900` (baseline 46 s) of the six `wait_until_healthy` mutants gave 3 caught, 2 unviable and 1 timeout: `:67:17` (`||` to `&&`) is **caught** with the longer limit (the 217 s timeout was too short, not a hang), and `:67:26` (`>=` to `<`) **still times out at 900 s**, twenty times the baseline, so it is treated as an infinite loop but has not been seen to end.
 
 The 16 missed: 12 are the equivalent-while-`Host`-is-correct set above (line numbers moved by ten: `:172`, `:226`, `:227`, `:296`, `:310`, `:425`, `:442`, `:490`, `:547`, `:561`, `:690`, `:702`), and four are new to this record:
 
