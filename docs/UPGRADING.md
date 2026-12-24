@@ -3,6 +3,12 @@
 What a caller has to change between versions. Read from `CHANGELOG.md`; the versions are the ones in its headings. A version not listed here needs no change from a caller.
 Before 1.0 the second number is the major one, so each `0.n.0` below is a breaking release.
 
+## To the release that takes ConfigurAnt 0.15.0, SecretAnt 0.3.9 and WebServAnt 0.7.0 (from 0.5.1)
+
+- **Only with the `configurant` feature.** `project_settings` and `secret_sources` take ConfigurAnt 0.15's `Config` (whose `value` now returns a wrapper read with `.expose()`), so your own `configurant` dependency must be 0.15 as well.
+- **Only with the `secretant` feature.** `SecretAntSecrets` and `SecretAntStore` use SecretAnt 0.3.9's `SecretValue`, so your own `secretant` dependency must be 0.3.9 as well.
+- **Only with the `local` feature.** WebServAnt moves to 0.7.0 (internal). Also moved: httpant-client 0.10.10 and tokio 1.55.0. No other change for a caller.
+
 ## To the release that takes ConfigurAnt 0.14.1 (from 0.4.7)
 
 - **Only with the `configurant` feature.** ConfigurAnt moves from 0.11.0 to 0.14.1 and `project_settings` and `secret_sources` take its `Config`, so your own `configurant` dependency must be 0.14 as well. ConfigurAnt 0.14 is breaking for its `persistant` feature, which webhostant does not use.

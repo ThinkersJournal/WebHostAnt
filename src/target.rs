@@ -254,4 +254,23 @@ mod survivor_tests {
             })
         ));
     }
+
+    #[test]
+    fn the_default_tls_status_refuses() {
+        assert!(matches!(
+            Minimal.tls_status("a"),
+            Err(Error::Unsupported {
+                op: Op::ReadTls,
+                ..
+            })
+        ));
+    }
+
+    #[test]
+    fn the_default_snapshot_of_an_absent_app_is_empty_and_has_no_handle() {
+        let snapshot = Minimal.snapshot("a").unwrap();
+        assert!(!snapshot.existed);
+        assert_eq!(snapshot.observed, Observed::default());
+        assert!(snapshot.handle.is_none());
+    }
 }

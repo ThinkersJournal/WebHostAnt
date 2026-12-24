@@ -190,7 +190,9 @@ authority). It supports `Create`, `SetSetting`, `Restore` and `ReadTls`; secrets
 touches no network. `cargo run --features local --example local_staging` asks whether certificates would work here, against staging only. `webhostant::service` writes a
 systemd unit or shows a Windows service definition for starting it on boot; it never runs `systemctl` and installs a file only when given that text's digest.
 
-```rust,ignore
+```rust,no_run
+# #[cfg(feature = "local")]
+# mod demo {
 use webhostant::local_target::LocalTarget;
 use webhostant::{AppManifest, Config, Host, Op};
 
@@ -205,15 +207,19 @@ fn main() -> Result<(), webhostant::Error> {
     print!("{}", host.plan(&app, &config)?);
     Ok(())
 }
+# }
+# fn main() {}
 ```
 
 ### Secrets from SecretAnt (feature `secretant`)
 
 `SecretAntSecrets::new(closure)` or `SecretAntStore::open(config)` is a `Secrets` source you pass to `apply_approved` in place of `EnvSecrets`. The closure maps a
-name to `Option<secretant::SecretValue>`, so add `secretant = "0.2.6"` to your own `Cargo.toml` (the version webhostant uses; `cargo tree -i secretant` shows it) to name that type, and turn on webhostant's `secretant` feature as well. `secretant::SecretValue` and `webhostant::SecretValue` are two different types. A value that is empty
+name to `Option<secretant::SecretValue>`, so add `secretant = "0.3.9"` to your own `Cargo.toml` (the version webhostant uses; `cargo tree -i secretant` shows it) to name that type, and turn on webhostant's `secretant` feature as well. `secretant::SecretValue` and `webhostant::SecretValue` are two different types. A value that is empty
 or not UTF-8 counts as missing, and nothing prints a value.
 
-```rust,ignore
+```rust,no_run
+# #[cfg(feature = "secretant")]
+# {
 use secretant::SecretValue;
 use webhostant::secretant_source::SecretAntSecrets;
 
@@ -221,15 +227,18 @@ let secrets = SecretAntSecrets::new(|name| {
     (name == "API_TOKEN").then(|| SecretValue::new(b"value".to_vec()))
 });
 // host.apply_approved(&plan, &plan.digest(), &secrets)?;
+# }
 ```
 
 ### Settings from ConfigurAnt (feature `configurant`)
 
-`project_settings(&config, &app)` takes a `&configurant::config::Config` (a resolved ConfigurAnt configuration; add `configurant = "0.14.1"` to your own `Cargo.toml`, the version webhostant uses, and turn on webhostant's `configurant` feature, to name it) and
+`project_settings(&config, &app)` takes a `&configurant::config::Config` (a resolved ConfigurAnt configuration; add `configurant = "0.15.0"` to your own `Cargo.toml`, the version webhostant uses, and turn on webhostant's `configurant` feature, to name it) and
 returns the `webhostant::Config` that `plan` takes. A schema value is matched by its `env` name, else its key; a value the schema marks secret is an error as a setting.
 `secret_sources(&config, &app)` returns a map from each secret's name to where it comes from (a reference such as `vault:TOKEN`), never a value.
 
-```rust,ignore
+```rust,no_run
+# #[cfg(feature = "configurant")]
+# {
 use webhostant::AppManifest;
 use webhostant::configurant_source::{project_settings, secret_sources};
 
@@ -239,6 +248,7 @@ fn read(config: &configurant::config::Config) -> Result<(), webhostant::Error> {
     let sources = secret_sources(config, &app)?; // BTreeMap<secret name, source reference>
     Ok(())
 }
+# }
 ```
 
 ## Write an adapter for another host

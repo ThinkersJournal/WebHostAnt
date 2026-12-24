@@ -729,7 +729,12 @@ mod tests {
     #[test]
     fn secrets_and_domains_are_declared_no_and_reading_the_certificate_needs_trust() {
         let t = target();
-        for op in [Op::SetSecret, Op::DeleteSecret, Op::BindDomain] {
+        for op in [
+            Op::SetSecret,
+            Op::DeleteSecret,
+            Op::BindDomain,
+            Op::DeployCode,
+        ] {
             assert_eq!(t.supports(op), Support::No, "{op:?}");
         }
         // Served by `tls_status`, but like every operation it is `Unverified` until the target is told to trust it.
@@ -1034,6 +1039,38 @@ mod tests {
             .unwrap();
         }
         t
+    }
+
+    #[test]
+    fn the_certificate_authority_is_staging_unless_the_settings_say_otherwise() {
+        // README: Let's Encrypt STAGING is the default; production is only reached by saying so (`ACME_STAGING=false`) or by naming another
+        // authority (`ACME_DIRECTORY`). Reading the authority from the built site's Debug output keeps this off the network.
+        let t = LocalTarget::new().unwrap();
+        let held = |extra: &[(&str, &str)]| {
+            let mut m = BTreeMap::from([
+                (ACME_CONTACT.to_string(), "ops@example.org".to_string()),
+                (FILES.to_string(), ".".to_string()),
+            ]);
+            for (k, v) in extra {
+                m.insert((*k).to_string(), (*v).to_string());
+            }
+            format!("{:?}", t.site_of("app.test", &m).unwrap())
+        };
+        let staging = "acme-staging-v02.api.letsencrypt.org";
+        let production = "https://acme-v02.api.letsencrypt.org/directory";
+        let default = held(&[]);
+        assert!(default.contains(staging), "{default}");
+        assert!(!default.contains(production), "{default}");
+        let on = held(&[(ACME_STAGING, "true")]);
+        assert!(on.contains(staging), "{on}");
+        let off = held(&[(ACME_STAGING, "false")]);
+        assert!(off.contains(production), "{off}");
+        let named = held(&[(ACME_DIRECTORY, "https://ca.example.test/dir")]);
+        assert!(named.contains("https://ca.example.test/dir"), "{named}");
+        assert!(
+            !named.contains(staging) && !named.contains(production),
+            "{named}"
+        );
     }
 
     #[test]

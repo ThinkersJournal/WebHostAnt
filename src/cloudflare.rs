@@ -1229,6 +1229,39 @@ mod tests {
     }
 
     #[test]
+    fn healthy_on_cloudflare_is_the_answer_of_the_probe_and_an_unhealthy_app_fails_the_apply() {
+        // README: "healthy" is whatever the HealthProbe passed to `new` answers. Every other test here passes `|_| true`, which proves nothing
+        // about it, so this one makes the probe say no and checks that the apply fails on the read-back instead of returning Ok.
+        let mut t = target(FakeWrangler::new());
+        t.apply_step("conformance-app", &Step::Create, None)
+            .unwrap();
+        assert!(t.observe("conformance-app").unwrap().healthy);
+
+        let down = CloudflareTarget::new(FakeWrangler::new(), "worker", |_| false)
+            .trust_operations(&[
+                Op::Create,
+                Op::SetSetting,
+                Op::SetSecret,
+                Op::DeleteSecret,
+                Op::Restore,
+                Op::DeployCode,
+            ]);
+        let mut host = Host::new(down);
+        let manifest = crate::AppManifest::new("conformance-app").setting("A");
+        let config = Config::from([("A".to_string(), "1".to_string())]);
+        let plan = host.plan(&manifest, &config).unwrap();
+        match host.apply_approved(&plan, &plan.digest(), &crate::MapSecrets::new()) {
+            Err(Error::ApplyFailed { cause, .. }) => match *cause {
+                Error::ReadBackMismatch { details } => {
+                    assert!(details.contains(&"health".to_string()), "{details:?}");
+                }
+                other => panic!("expected a read-back mismatch, got {other:?}"),
+            },
+            other => panic!("an unhealthy app must fail the apply, got {other:?}"),
+        }
+    }
+
+    #[test]
     fn a_deploy_whose_app_never_comes_up_fails_the_step() {
         let mut t = target(FakeWrangler::new()).with_ready_wait(|_| false);
         let e = t

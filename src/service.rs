@@ -464,4 +464,19 @@ mod tests {
         assert!(shown.contains("UNVERIFIED"));
         assert!(!shown.to_lowercase().contains("secret"));
     }
+
+    #[test]
+    fn this_module_never_starts_a_program() {
+        // README: the service module only writes text and a file; it never runs `systemctl` or anything else. A source scan is the guard: the
+        // needles are built from pieces so this test does not match itself.
+        let source = include_str!("service.rs");
+        for needle in [
+            ["std::", "process"].concat(),
+            ["Command", "::new"].concat(),
+            ["tokio::", "process"].concat(),
+            [".spa", "wn("].concat(),
+        ] {
+            assert!(!source.contains(&needle), "service.rs contains {needle}");
+        }
+    }
 }
