@@ -727,6 +727,17 @@ mod tests {
     use super::*;
     use crate::fake::{FakeTarget, Fault};
 
+    #[test]
+    fn debug_of_a_profile_shows_the_setting_and_whether_there_is_a_secret_but_not_its_name() {
+        let shown = format!("{:?}", Profile::default());
+        assert!(
+            shown.contains("Profile") && shown.contains("BASE_URL"),
+            "{shown}"
+        );
+        assert!(shown.contains("has_secret: true"), "{shown}");
+        assert!(!shown.contains("API_TOKEN"), "{shown}");
+    }
+
     fn build(fault: Fault) -> impl Fn(Scenario) -> FakeTarget {
         move |scenario| {
             let t = FakeTarget::new().with_fault(fault);

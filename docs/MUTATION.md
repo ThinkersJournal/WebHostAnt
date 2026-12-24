@@ -29,3 +29,19 @@ What was done with the 34 missed:
 | `:680`, `:692` domain guards are `true` | `Host`'s read-back already fails an apply whose bound domains are wrong. |
 
 If someone wants the conformance suite itself held to a mutation score, the way to kill these is a test that mutates `Host`, not a new adapter fault. Never commit `mutants.out`.
+
+## Re-run at 4aa9c55 (0.5.1 plus the audit's new tests), 2026-12-24
+
+Same scope (`host.rs`, `manifest.rs`, `probe.rs`, `conformance.rs`, `target.rs`, `fake.rs`, `--all-features`), own `CARGO_TARGET_DIR`, baseline passed first (123 s build, 43 s test), `--list` gave 276 mutants, output kept outside the repo.
+Printed result: **276 tested in 2 h: 219 caught, 16 missed, 39 unviable, 2 timeouts.** The two timeouts are `probe.rs:67` (`||` to `&&`, `>=` to `<`), both an infinite loop, so detected.
+
+The 16 missed: 12 are the equivalent-while-`Host`-is-correct set above (line numbers moved by ten: `:172`, `:226`, `:227`, `:296`, `:310`, `:425`, `:442`, `:490`, `:547`, `:561`, `:690`, `:702`), and four are new to this record:
+
+| Mutant | Disposition |
+|---|---|
+| `conformance.rs:72` `Debug for Profile` is `Ok(Default::default())` | Killed: `debug_of_a_profile_shows_the_setting_and_whether_there_is_a_secret_but_not_its_name`. |
+| `fake.rs:201:17` delete `healthy` from the read-back of a target that forgets progress | Killed: `a_target_that_forgets_progress_still_reads_back_healthy_once_created`. |
+| `fake.rs:201:45` `&&` to `\|\|` in the same read-back | Equivalent: with `Fault::ForgetsProgress` alone, `present` and `healthy` are set and cleared together (`Create`, `restore`), so the two forms never differ. |
+| `conformance.rs:530` `failed_apply_can_be_rolled_back` is `()` | Equivalent while `Host` is correct, for the reason of `:480`/`:537`: `Host` builds the rollback point and its own read-back answers `Unknown` for an app that is still there. |
+
+The record was taken at 4aa9c55; the two kills are in the next commit and were shown to fail with the behaviour broken in a scratch copy, not by re-running the 276.
