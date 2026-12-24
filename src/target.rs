@@ -169,7 +169,28 @@ pub trait Target {
     fn finish_apply(&mut self, _app_id: &str) -> Result<(), Error> {
         Ok(())
     }
-    /// What is held now, so a later [`Target::restore`] can put it back. Read-only. The default reads `locate` and `observe`.
+    /// What is held now, so a later [`Target::restore`] can put it back. Read-only: it takes `&self`, so it cannot apply a step.
+    /// The default reads `locate` and `observe`.
+    ///
+    /// Through a shared reference a step cannot be applied (this does not compile):
+    ///
+    /// ```compile_fail
+    /// use webhostant::{Step, Target};
+    /// fn snapshot_and_change<T: Target>(target: &T) {
+    ///     let _ = target.snapshot("app");
+    ///     let _ = target.apply_step("app", &Step::Create, None);
+    /// }
+    /// ```
+    ///
+    /// The control: the same body compiles once the reference is `&mut`.
+    ///
+    /// ```
+    /// use webhostant::{Step, Target};
+    /// fn snapshot_and_change<T: Target>(target: &mut T) {
+    ///     let _ = target.snapshot("app");
+    ///     let _ = target.apply_step("app", &Step::Create, None);
+    /// }
+    /// ```
     fn snapshot(&self, app_id: &str) -> Result<Snapshot, Error> {
         Ok(match self.locate(app_id)? {
             Presence::Ours => Snapshot {
