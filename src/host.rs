@@ -1661,4 +1661,18 @@ mod untested_row_tests {
             Err(Error::NotOurs { .. })
         ));
     }
+
+    #[test]
+    fn a_setting_the_manifest_does_not_name_is_never_removed_by_a_plan() {
+        // README-CLAIMS 24: "A plan never removes a variable it does not name."
+        let mut host = Host::new(FakeTarget::new().already_holding(("OTHER", "kept"), None));
+        let plan = host.plan(&manifest(), &config()).unwrap();
+        assert!(!format!("{:?}", plan.steps()).contains("OTHER"), "{plan}");
+        host.apply(&plan, &secrets()).unwrap();
+        let seen = host.target().observe("claim-app").unwrap();
+        assert_eq!(
+            seen.settings.get("OTHER").map(String::as_str),
+            Some("kept")
+        );
+    }
 }

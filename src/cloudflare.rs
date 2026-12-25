@@ -1429,6 +1429,61 @@ mod tests {
     }
 
     #[test]
+    fn a_plan_that_deletes_a_secret_is_refused_while_delete_secret_is_not_trusted() {
+        // README-CLAIMS 30: "A plan that deletes a secret also needs `Op::DeleteSecret` trusted".
+        const NAME: &str = "ZZ_UNTRUSTED_DELETE_94";
+        let untrusted = CloudflareTarget::new(FakeWrangler::new(), "worker", |_| true)
+            .trust_operations(&[
+                Op::Create,
+                Op::SetSetting,
+                Op::SetSecret,
+                Op::Restore,
+                Op::DeployCode,
+            ]);
+        let mut host = Host::new(untrusted);
+        let want = crate::AppManifest::new("conformance-app").secret(NAME);
+        let plan = host.plan(&want, &Config::new()).unwrap();
+        let secrets = crate::MapSecrets::new().with(NAME, "CANARY-xyz");
+        host.apply_approved(&plan, &plan.digest(), &secrets)
+            .unwrap();
+        let drop = crate::AppManifest::new("conformance-app").without_secret(NAME);
+        assert!(matches!(
+            host.plan(&drop, &Config::new()),
+            Err(Error::Unsupported {
+                op: Op::DeleteSecret,
+                ..
+            })
+        ));
+        assert!(host.target().runner.0.borrow().secrets.contains(NAME));
+    }
+
+    #[test]
+    fn a_secret_value_is_never_in_an_argument_of_a_wrangler_call() {
+        // DOCS-CLAIMS 13: no secret value on a command line (the value travels on stdin).
+        const NAME: &str = "ZZ_ARGV_SECRET_93";
+        const VALUE: &str = "CANARY-argv-4471";
+        let mut host = Host::new(target(FakeWrangler::new()));
+        let want = crate::AppManifest::new("conformance-app").secret(NAME);
+        let plan = host.plan(&want, &Config::new()).unwrap();
+        let secrets = crate::MapSecrets::new().with(NAME, VALUE);
+        host.apply_approved(&plan, &plan.digest(), &secrets)
+            .unwrap();
+        let state = host.target().runner.0.borrow();
+        // The control: the put reached the fake, with the secret's name in its arguments.
+        assert!(
+            state
+                .seen
+                .iter()
+                .any(|args| args.iter().any(|a| a == NAME)),
+            "{:?}",
+            state.seen
+        );
+        for args in &state.seen {
+            assert!(!args.join(" ").contains(VALUE), "{args:?}");
+        }
+    }
+
+    #[test]
     fn a_call_never_shows_its_stdin() {
         let c = Call {
             args: vec!["secret".into(), "put".into(), "K".into()],

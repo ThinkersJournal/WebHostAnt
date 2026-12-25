@@ -35,13 +35,13 @@ Key. Test names are `file::test_fn`. "README doctest Ln" is the code block that 
 | 21 | "WebHostAnt passes the app id to `wrangler` as `--name`" (Cloudflare, Names) | `src/cloudflare.rs::real_wrangler_accepts_the_deploy_arguments_in_a_dry_run`; weak: the dry run passes the config's own name, so it passes with `--name` removed | weak |
 | 22 | "Every deploy passes `--keep-vars`" (Cloudflare, `vars`) | same test; weak: wrangler accepts the call with or without the flag, and no fake asserts it | weak |
 | 23 | a config `vars` entry named like a setting comes back on a later deploy ("reasoned from those rules, not tried") (Cloudflare, `vars`) | none: the README itself says it was not tried | untested |
-| 24 | "A plan never removes a variable it does not name" (Cloudflare, `vars`) | README doctest L360 matches `Step` exhaustively with no delete-setting variant; weak: no test gives a target an extra setting and checks the plan | weak |
+| 24 | "A plan never removes a variable it does not name" (Cloudflare, `vars`) | `src/host.rs::untested_row_tests::a_setting_the_manifest_does_not_name_is_never_removed_by_a_plan` (hand-broken: kb15) | tested |
 | 25 | "WebHostAnt does not read your code" (Cloudflare) | none | untested |
 | 26 | with `code_version` and `Op::DeployCode` trusted, a plan redeploys when the Worker records another name (Cloudflare) | `src/host.rs::a_code_only_change_is_planned_and_an_unrecordable_name_is_refused`; `src/cloudflare.rs::the_conformance_suite_passes_against_the_fake_wrangler` (DeployCode trusted; the suite reads `code_version` back); `src/conformance.rs::code_that_is_never_recorded_is_caught` | tested |
 | 27 | the recorded name lives in the plain var `WEBHOSTANT_CODE` (Cloudflare) | row 26 tests; weak: the same constant `CODE_MARKER` is used on both sides, so renaming it passes | weak |
 | 28 | "Without a `code_version`, code is uploaded only by a step that creates the Worker or changes a setting" (Cloudflare) | `src/cloudflare.rs::a_deploy_is_waited_for_when_asked_and_a_secret_put_is_not` shows a secret put does not deploy; weak: the fake wrangler does not model code, so nothing shows what a deploy uploads | weak |
 | 29 | "Render and the local target do not support this operation" (DeployCode) (Cloudflare) | `src/render_target.rs::a_deploy_code_step_is_refused_and_changes_nothing`, `restore_and_read_tls_are_unverified_until_trusted_and_delete_secret_is_not_claimed`; `src/local_target.rs::secrets_and_domains_are_declared_no_and_reading_the_certificate_needs_trust` | tested |
-| 30 | "A plan that deletes a secret also needs `Op::DeleteSecret` trusted" (Cloudflare) | `src/cloudflare.rs::a_secret_the_app_must_not_have_is_deleted_through_wrangler` runs with it trusted; weak: no test leaves `DeleteSecret` untrusted and expects a refusal | weak |
+| 30 | "A plan that deletes a secret also needs `Op::DeleteSecret` trusted" (Cloudflare) | `src/cloudflare.rs::a_plan_that_deletes_a_secret_is_refused_while_delete_secret_is_not_trusted` (hand-broken: kb15) | tested |
 | 31 | `RollbackPoint::to_json` / `from_json` carry a point to a later host; "tested with the fake target only" (Keeping a rollback point) | `tests/rollback_point.rs::a_kept_point_rolls_back_from_a_new_host` (fake target) | tested |
 | 32 | a point "holds setting values and secret names, never secret values" (Keeping a rollback point) | `tests/rollback_point.rs::a_kept_point_rolls_back_from_a_new_host` (asserts the JSON lacks the value); `src/host.rs::a_rollback_point_with_a_bad_setting_name_is_refused` (shows `BASE_URL` in the JSON) | tested |
 | 33 | "is not signed" (Keeping a rollback point) | `src/host.rs::a_rollback_point_is_not_signed_so_an_edited_one_loads_and_says_what_was_edited` | tested |
@@ -198,8 +198,8 @@ Counts per status, computed by counting the rows of the table above (rows 1 to 1
 
 | status | rows |
 |---|---|
-| tested | 113 |
-| weak | 32 |
+| tested | 115 |
+| weak | 30 |
 | untested | 21 |
 | needs-runner | 2 |
 | total | 168 |
@@ -230,17 +230,15 @@ Counts per status, computed by counting the rows of the table above (rows 1 to 1
 - 148: "`build` is called many times; return a new, independent target each time"
 - 162: "One broken method can fail several checks"
 
-**weak** (32):
+**weak** (30):
 
 - 1: "every operation is `Unverified` until opted in" (intro)
 - 5: "compiles a TLS stack for its health probe" (Add it)
 - 15: `wrangler` on PATH "(checked with 4.141.0)" (Cloudflare)
 - 21: "WebHostAnt passes the app id to `wrangler` as `--name`" (Cloudflare, Names)
 - 22: "Every deploy passes `--keep-vars`" (Cloudflare, `vars`)
-- 24: "A plan never removes a variable it does not name" (Cloudflare, `vars`)
 - 27: the recorded name lives in the plain var `WEBHOSTANT_CODE` (Cloudflare)
 - 28: "Without a `code_version`, code is uploaded only by a step that creates the Worker or changes a setting" (C...
-- 30: "A plan that deletes a secret also needs `Op::DeleteSecret` trusted" (Cloudflare)
 - 45: `cargo run --example preflight` "checks your machine" (Cloudflare)
 - 48: the same for `Host::apply` (Failed health check)
 - 58: "No feature" is needed for Render (Render)
