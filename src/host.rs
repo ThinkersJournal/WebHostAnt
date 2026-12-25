@@ -1296,3 +1296,135 @@ mod survivor_tests {
         assert!(loaded.to_json().contains("https://edited-"), "{edited}");
     }
 }
+
+#[cfg(test)]
+mod readme_claim_tests {
+    use super::*;
+    use crate::fake::FakeTarget;
+    use crate::{AppManifest, Config, MapSecrets};
+    use std::cell::Cell;
+
+    /// A `FakeTarget` that counts `observe` calls and records, for each applied step, whether a secret value came with it.
+    struct Spy {
+        inner: FakeTarget,
+        observed: Cell<usize>,
+        applied: Vec<(Step, bool)>,
+    }
+
+    impl Spy {
+        fn new(inner: FakeTarget) -> Self {
+            Spy {
+                inner,
+                observed: Cell::new(0),
+                applied: Vec::new(),
+            }
+        }
+    }
+
+    impl Target for Spy {
+        fn name(&self) -> &str {
+            "spy"
+        }
+        fn supports(&self, op: Op) -> Support {
+            self.inner.supports(op)
+        }
+        fn locate(&self, id: &str) -> Result<Presence, Error> {
+            self.inner.locate(id)
+        }
+        fn observe(&self, id: &str) -> Result<crate::Observed, Error> {
+            self.observed.set(self.observed.get() + 1);
+            self.inner.observe(id)
+        }
+        fn apply_step(
+            &mut self,
+            id: &str,
+            step: &Step,
+            secret: Option<&crate::SecretValue>,
+        ) -> Result<(), Error> {
+            self.applied.push((step.clone(), secret.is_some()));
+            self.inner.apply_step(id, step, secret)
+        }
+        fn diagnostics(&self) -> String {
+            self.inner.diagnostics()
+        }
+    }
+
+    fn manifest() -> AppManifest {
+        AppManifest::new("my-app")
+            .setting("BASE_URL")
+            .secret("API_TOKEN")
+    }
+
+    fn config() -> Config {
+        Config::from([(
+            "BASE_URL".to_string(),
+            "https://example.invalid".to_string(),
+        )])
+    }
+
+    #[test]
+    fn the_try_it_program_prints_the_text_the_readme_shows_and_applies_three_steps() {
+        // README "Try it": the `text` block under the program.
+        let mut host = Host::new(FakeTarget::new());
+        let plan = host.plan(&manifest(), &config()).unwrap();
+        assert_eq!(
+            plan.to_string(),
+            "DATA: whether data can follow a rollback is NOT KNOWN; the consumer did not say\n\
+             create my-app\n\
+             set BASE_URL = https://example.invalid\n\
+             set secret API_TOKEN (value not shown)\n"
+        );
+        let applied = host
+            .apply(&plan, &MapSecrets::new().with("API_TOKEN", "s3cret"))
+            .unwrap();
+        assert_eq!(applied.steps_applied, 3);
+        assert!(applied.read_back.healthy);
+    }
+
+    #[test]
+    fn a_secret_value_reaches_the_target_only_with_a_set_secret_step() {
+        // `Target::apply_step`: "`secret` is `Some` only for `Step::SetSecret`".
+        let mut host = Host::new(Spy::new(FakeTarget::new()));
+        let plan = host.plan(&manifest(), &config()).unwrap();
+        host.apply(&plan, &MapSecrets::new().with("API_TOKEN", "s3cret"))
+            .unwrap();
+        let seen = &host.target().applied;
+        assert_eq!(seen.len(), 3, "{seen:?}");
+        for (step, had_value) in seen {
+            assert_eq!(
+                *had_value,
+                matches!(step, Step::SetSecret { .. }),
+                "{step:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn observe_is_not_called_for_an_absent_app_or_a_foreign_one() {
+        // `Target::observe`: "Only meaningful when `locate` says `Ours`."
+        let host = Host::new(Spy::new(FakeTarget::new()));
+        let plan = host.plan(&manifest(), &config()).unwrap();
+        assert_eq!(host.target().observed.get(), 0, "absent: planning");
+
+        let mut foreign = Host::new(Spy::new(FakeTarget::new().holding_other_app()));
+        assert!(matches!(
+            foreign.plan(&manifest(), &config()),
+            Err(Error::NotOurs { .. })
+        ));
+        assert!(matches!(
+            foreign.apply(&plan, &MapSecrets::new().with("API_TOKEN", "t")),
+            Err(Error::NotOurs { .. })
+        ));
+        assert_eq!(foreign.target().observed.get(), 0, "foreign");
+    }
+
+    #[test]
+    fn observe_is_called_once_the_app_is_ours() {
+        // The control for the test above: the same spy does count an `observe` of an app that is ours.
+        let host = Host::new(Spy::new(
+            FakeTarget::new().already_holding(("BASE_URL", "https://example.invalid"), None),
+        ));
+        host.plan(&manifest(), &config()).unwrap();
+        assert!(host.target().observed.get() >= 1);
+    }
+}

@@ -20,7 +20,7 @@ Key. Test names are `file::test_fn`. "README doctest Ln" is the code block that 
 | 7 | `plan` "changes nothing: shows what would change" (Try it) | `src/conformance.rs::acting_during_plan_is_caught` (check "plan is inert", on the fake); `a_correct_target_passes_every_check`; `src/cloudflare.rs::the_conformance_suite_passes_against_the_fake_wrangler` | tested |
 | 8 | "secrets appear by name only" in the plan (Try it) | `src/host.rs::the_plan_text_names_a_secret_and_never_shows_a_value` | tested |
 | 9 | "`Ok` means the target's own state matched the plan, not just that a command returned" (Try it) | `src/host.rs::a_delete_the_host_ignores_is_a_read_back_mismatch`; `src/conformance.rs::a_silent_noop_is_caught`, `a_host_that_loses_state_after_the_read_back_fails_the_re_plans` | tested |
-| 10 | the program prints exactly `create my-app` / `set BASE_URL = ...` / `set secret API_TOKEN (value not shown)` / `applied 3 steps; healthy` (Try it, `text` block) | none: the doctest does not assert the printed text, and no test asserts the `create my-app` or `set BASE_URL = ...` line or `steps_applied == 3` (`src/secretant_source.rs::a_real_store_feeds_a_plan` only asserts `>= 1`); the `set secret ... (value not shown)` line alone is pinned, by row 8 | untested |
+| 10 | the program prints exactly `create my-app` / `set BASE_URL = ...` / `set secret API_TOKEN (value not shown)` / `applied 3 steps; healthy` (Try it, `text` block) | `src/host.rs::the_try_it_program_prints_the_text_the_readme_shows_and_applies_three_steps` (asserts the whole plan text and `steps_applied == 3`; hand-broken: kb13) | tested |
 | 11 | the `DATA:` line is first and says whether data can follow a rollback is "NOT KNOWN" until you say (Try it) | `src/host.rs::plain_plan_says_not_known_and_prints_a_data_line_first` (asserts prefix `DATA: ` and `Unknown`, not the exact sentence) | tested |
 | 12 | `AppManifest::migrations(..)` + `Host::plan_release(..)` change that answer (Try it) | `src/host.rs::each_policy_and_release_gives_its_one_statement`, `a_refusing_migration_never_prints_follows`, `an_approved_plan_with_the_warning_edited_away_is_refused` | tested |
 | | **Put it on Cloudflare Workers** | | |
@@ -137,16 +137,16 @@ Key. Test names are `file::test_fn`. "README doctest Ln" is the code block that 
 | 115 | "only `Support::Yes` lets a plan use an operation" (supports) | `src/cloudflare.rs::an_untrusted_adapter_refuses_to_plan`; `src/conformance.rs::claiming_support_it_lacks_is_caught` | tested |
 | 116 | defaults of `restore` and `tls_status` refuse with `Error::Unsupported`, even when `supports` said `Yes` (supports) | `src/target.rs::the_default_restore_refuses`, `the_default_tls_status_refuses` | tested |
 | 117 | `locate`: `Absent`, `Ours` or `NotOurs`; an unreachable host is an `Err`, never `Absent` | `src/cloudflare.rs::unreachable_is_never_absent`; `src/render_target.rs::unreachable_is_never_absent`; `src/conformance.rs::unreachable_reported_as_absent_is_caught` | tested |
-| 118 | `observe` is called "only after `locate` said `Ours`" | none: no spy counts `observe` calls for an absent or foreign app (the TLS case is row 130) | untested |
+| 118 | `observe` is called "only after `locate` said `Ours`" | `src/host.rs::observe_is_not_called_for_an_absent_app_or_a_foreign_one` (spy counts `observe`; control `observe_is_called_once_the_app_is_ours`; hand-broken: kb13) | tested |
 | 119 | `observe` reads from the host itself, "without your own marker" | none | untested |
 | 120 | "`locate` and `observe` must change nothing, and must not add to `diagnostics`" | `src/conformance.rs::acting_during_plan_is_caught` (check "plan is inert" compares state and diagnostics) | tested |
 | 121 | "`Target` has no `Send`, `Sync` or `'static` bound" | doctest on the `Target` trait in `src/target.rs` (`NotSend(Rc<()>)`) | tested |
-| 122 | `secret` is `Some` only for `Step::SetSecret` (apply_step) | none: `Host::apply` passes `None` for other steps, and no test asserts it | untested |
+| 122 | `secret` is `Some` only for `Step::SetSecret` (apply_step) | `src/host.rs::a_secret_value_reaches_the_target_only_with_a_set_secret_step` (hand-broken: kb13) | tested |
 | 123 | "The same step may be applied twice (the suite re-applies a whole plan, `Create` included), and the second time must succeed and change nothing" (apply_step) | `src/conformance.rs::a_correct_target_passes_every_check`; weak: no test gives the suite a target that fails or changes on re-apply, so the re-apply check is never shown to catch anything | weak |
 | 124 | `DeployCode`: answer `Yes` only if `apply_step` handles it and `observe` reports `version` in `code_version` | `src/conformance.rs::code_that_is_never_recorded_is_caught`; `src/fake.rs` fault `CodeNotRecorded` | tested |
 | 125 | `DeployCode`: otherwise answer `No` and leave `code_version` as `None` | `src/local_target.rs::secrets_and_domains_are_declared_no_and_reading_the_certificate_needs_trust`, `src/render_target.rs::restore_and_read_tls_are_unverified_until_trusted_and_delete_secret_is_not_claimed` (both `No`); weak: `code_version == None` is not asserted for them | weak |
 | 126 | `finish_apply` is called once after all steps succeeded, before the read-back (finish_apply) | `src/render_target.rs::a_plan_with_many_variable_changes_deploys_once_at_the_end_and_waits_for_it`, `a_plan_that_changes_no_variable_triggers_no_extra_deploy`, `a_failed_step_means_no_final_deploy` | tested |
-| 127 | `finish_apply` default "does nothing" | none: the fake relies on it, but no test asserts it | untested |
+| 127 | `finish_apply` default "does nothing" | `src/target.rs::survivor_tests::the_default_finish_apply_does_nothing_and_succeeds` (hand-broken: kb13) | tested |
 | 128 | `snapshot` is read-only (takes `&self`) | `compile_fail` doctest on `Target::snapshot` in `src/target.rs` plus its `&mut` control | tested |
 | 129 | default `snapshot` is "built from `locate` and `observe`, with `handle: None`; `Error::NotOurs` for a foreign app" | `src/target.rs::the_default_snapshot_of_an_absent_app_is_empty_and_has_no_handle`; weak: only the absent branch is asserted, the `Ours` and `NotOurs` branches are not | weak |
 | 130 | "The host library handles absent and foreign apps before calling `tls_status`" | `src/host.rs::the_library_answers_an_absent_or_foreign_app_before_asking_the_target_for_tls` (call counter, with an `Ours` control) | tested |
@@ -198,19 +198,18 @@ Counts per status, computed by counting the rows of the table above (rows 1 to 1
 
 | status | rows |
 |---|---|
-| tested | 105 |
+| tested | 109 |
 | weak | 32 |
-| untested | 29 |
+| untested | 25 |
 | needs-runner | 2 |
 | total | 168 |
 
 ## Untested and weak rows
 
-**untested** (29):
+**untested** (25):
 
 - 3: "only a `0.0.0` placeholder is there" on crates.io (Add it)
 - 4: "edition 2024", "declares Rust 1.95 as its minimum", "built and tested with Rust 1.100.1" (Add it)
-- 10: the program prints exactly `create my-app` / `set BASE_URL = ...` / `set secret API_TOKEN (value not shown)...
 - 20: "a container deploy is **unproven**" (intro, Cloudflare)
 - 23: a config `vars` entry named like a setting comes back on a later deploy ("reasoned from those rules, not tr...
 - 25: "WebHostAnt does not read your code" (Cloudflare)
@@ -227,10 +226,7 @@ Counts per status, computed by counting the rows of the table above (rows 1 to 1
 - 89: "Planning makes no network call by design; no test pins that" (Local)
 - 106: add `secretant = "0.3.9"`, "the version webhostant uses" (SecretAnt)
 - 112: add `configurant = "0.15.0"`, "the version webhostant uses" (ConfigurAnt)
-- 118: `observe` is called "only after `locate` said `Ours`"
 - 119: `observe` reads from the host itself, "without your own marker"
-- 122: `secret` is `Some` only for `Step::SetSecret` (apply_step)
-- 127: `finish_apply` default "does nothing"
 - 137: "an adapter that logs nothing weakens both checks" (diagnostics)
 - 140: the same before it rolls back (foreign app, rollback)
 - 141: an overriding `snapshot` must return `NotOurs` for a foreign app, and `existed: false` with `Observed::defa...
