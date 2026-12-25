@@ -165,6 +165,26 @@ pub struct TlsStatus {
 /// }
 /// let _ = NotSend(Rc::new(()));
 /// ```
+///
+/// Nor is there a `'static` bound: a target may borrow from its caller (`Rc<()>` is `'static`, so this one is the proof).
+///
+/// ```
+/// use std::rc::Rc;
+/// use webhostant::{Error, Observed, Op, Presence, Step, Support, Target};
+///
+/// struct Borrowing<'a>(&'a Rc<()>);
+/// impl Target for Borrowing<'_> {
+///     fn name(&self) -> &str { "borrowing" }
+///     fn supports(&self, _op: Op) -> Support { Support::No }
+///     fn locate(&self, _id: &str) -> Result<Presence, Error> { Ok(Presence::Absent) }
+///     fn observe(&self, _id: &str) -> Result<Observed, Error> { Ok(Observed::default()) }
+///     fn apply_step(&mut self, _id: &str, _s: &Step, _v: Option<&webhostant::SecretValue>) -> Result<(), Error> { Ok(()) }
+///     fn diagnostics(&self) -> String { String::new() }
+/// }
+/// let owner = Rc::new(());
+/// let target = Borrowing(&owner);
+/// assert_eq!(target.name(), "borrowing");
+/// ```
 pub trait Target {
     /// A short stable name, for messages.
     fn name(&self) -> &str;

@@ -776,6 +776,36 @@ mod tests {
     }
 
     #[test]
+    fn a_deploy_code_step_is_refused_and_changes_nothing() {
+        // README: code upload is refused. The refusal is the step's, not only the `supports` declaration, and the app is left as it was.
+        let mut t = target();
+        t.apply_step(ID, &Step::Create, None).unwrap();
+        let before = t.snapshot(ID).unwrap();
+        let log_before = t.diagnostics();
+        let e = t
+            .apply_step(
+                ID,
+                &Step::DeployCode {
+                    version: "v1".into(),
+                },
+                None,
+            )
+            .unwrap_err();
+        assert!(
+            matches!(
+                e,
+                Error::Unsupported {
+                    op: Op::DeployCode,
+                    ..
+                }
+            ),
+            "{e:?}"
+        );
+        assert_eq!(t.snapshot(ID).unwrap(), before);
+        assert_eq!(t.diagnostics(), log_before);
+    }
+
+    #[test]
     fn secrets_and_domains_are_declared_no_and_reading_the_certificate_needs_trust() {
         let t = target();
         for op in [

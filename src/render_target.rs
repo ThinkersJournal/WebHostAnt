@@ -798,6 +798,7 @@ mod tests {
     #[test]
     fn a_deploy_code_step_is_refused_and_changes_nothing() {
         let mut t = target(Server::default());
+        let calls_before = t.api_calls().len();
         let e = t
             .apply_step(
                 "app",
@@ -817,6 +818,8 @@ mod tests {
             ),
             "{e:?}"
         );
+        // Nothing was changed: the refusal made no REST call at all.
+        assert_eq!(t.api_calls().len(), calls_before);
     }
 
     #[test]

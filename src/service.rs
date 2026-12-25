@@ -467,8 +467,9 @@ mod tests {
 
     #[test]
     fn this_module_never_starts_a_program() {
-        // README: the service module only writes text and a file; it never runs `systemctl` or anything else. A source scan is the guard: the
-        // needles are built from pieces so this test does not match itself.
+        // README: the service module only writes text and a file; it never runs `systemctl` or anything else. This is a tripwire for direct
+        // process use in this one file, not a proof of behaviour: a helper in another module would not be caught. The needles are built from
+        // pieces so this test does not match itself.
         let source = include_str!("service.rs");
         for needle in [
             ["std::", "process"].concat(),

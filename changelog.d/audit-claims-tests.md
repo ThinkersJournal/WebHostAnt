@@ -1,4 +1,4 @@
-kind: Tests for README claims that had none; take ConfigurAnt 0.15.0, SecretAnt 0.3.9, WebServAnt 0.7.0
+kind: **BREAKING**: take ConfigurAnt 0.15.0, SecretAnt 0.3.9, WebServAnt 0.7.0; tests for README claims that had none
 ---
 Dependencies moved to crates.io newest: configurant 0.15.0, secretant 0.3.9, webservant 0.7.0, httpant-client 0.10.10, tokio 1.55.0. The only source change is reading ConfigurAnt's `Config::value` through `.expose()`. `docs/UPGRADING.md` says what a caller's own `configurant` and `secretant` dependencies must be.
 
