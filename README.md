@@ -126,7 +126,7 @@ command-line version (its flags are described at the top of `examples/deploy.rs`
 ## A failed health check
 
 `Host::apply` and `apply_approved` read the target back before they return `Ok`, and an app that does not answer its health check is one of the things that fails that
-read-back: the call returns an error (`Error::ReadBackMismatch` with `health` among its details, inside `Error::ApplyFailed` when steps had run). So a program
+read-back: the call returns an error (`Error::ReadBackMismatch` with `health` among its details, always returned inside `Error::ApplyFailed`). So a program
 that uses `?` exits non-zero when the app is not healthy, and `Applied::read_back.healthy` is `true` in every `Ok`. (A test pins this:
 `an_app_that_reads_back_unhealthy_fails_the_apply`.) What "healthy" means is the target's answer; on Cloudflare it is the answer of the `HealthProbe` you passed to `CloudflareTarget::new`. The app is left as the apply left it; `ApplyFailed` carries the `rollback_point` (when the target can undo) to pass to `Host::rollback`, or plan and apply again. To look for the health detail, match `Error::ApplyFailed { cause, .. }` (`cause` is a `Box<Error>`: dereference it) and then `Error::ReadBackMismatch { details }` (`details` is a `Vec<String>`) and look for `"health"` in it.
 
