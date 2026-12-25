@@ -625,7 +625,7 @@ mod tests {
 
     #[test]
     fn a_folder_that_does_not_exist_plans_fine_and_fails_the_apply() {
-        // README: `FILES` is not looked at when planning; an apply for a folder that is not there fails and does not report a healthy site.
+        // README: `FILES` is not looked at when planning; an apply for a folder that is not there fails. (The target not being left serving is pinned by the test below.)
         let dir = site_folder();
         let gone = dir.path().join("no-such-folder");
         let mut host = Host::new(target());
@@ -636,6 +636,27 @@ mod tests {
             host.apply_approved(&plan, &plan.digest(), &MapSecrets::new()),
             Err(Error::ApplyFailed { .. })
         ));
+    }
+
+    #[test]
+    fn after_a_failed_apply_for_a_missing_folder_no_site_is_reported_healthy() {
+        // README: an apply for a folder that is not there fails and does not report a healthy site.
+        let dir = site_folder();
+        let gone = dir.path().join("no-such-folder");
+        let mut host = Host::new(target());
+        let config = Config::from([(FILES.to_string(), gone.display().to_string())]);
+        let app = AppManifest::new(ID).setting(FILES);
+        let plan = host.plan(&app, &config).unwrap();
+        assert!(host
+            .apply_approved(&plan, &plan.digest(), &MapSecrets::new())
+            .is_err());
+        assert!(host.target().address(ID).is_none(), "nothing is left serving");
+        // Either the rollback removed the app, or what is left reads back unhealthy.
+        match host.target().observe(ID) {
+            Ok(seen) => assert!(!seen.healthy),
+            Err(Error::NotOurs { .. }) => {}
+            Err(other) => panic!("{other:?}"),
+        }
     }
 
     #[test]
