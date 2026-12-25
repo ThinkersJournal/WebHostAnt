@@ -38,7 +38,7 @@ says nothing a consumer can use to get a name onto the app.
 
 DNS. WebHostAnt does not edit the person's DNS in this slice. If the host needs a record the person must add (Cloudflare: the zone is usually on the same
 account, which may make it automatic; **UNVERIFIED**), `plan` states the record text as an instruction and the bind step reports "pending DNS" as a
-named error, not success.
+named error, not success (**planned, not built: ROADMAP P6.** Today the bind step reports what the host's API answers and the read-back says whether the name is bound).
 
 ## Decisions for the PM
 

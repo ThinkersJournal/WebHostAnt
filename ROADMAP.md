@@ -72,3 +72,19 @@ No first-release board item until F1, F2 and F3 are done. Evidence for the gaps:
 | F6 | Redeploy changed code: `AppManifest::code_version` and `Op::DeployCode` (fake and Cloudflare-with-fake-wrangler only; not yet run on a real account) | done |
 | F7 | Roll back from a later process: `RollbackPoint::to_json` / `from_json` (tested with the fake target only) | done |
 | F8 | The README names `examples/deploy.rs` and `examples/preflight.rs`; the trial agent reported them as not available from the dependency and README: say how to get and run them | done |
+
+## Planned: design promises that have no code yet (pm-ants TASK 2026-12-25)
+
+Each row is something a doc says WebHostAnt does that the code does not do. The doc line now says "planned, not built" and names the row. A row is planned, not scheduled: it waits for a consumer or the PM to want it.
+
+| Row | What the doc promises (where) | Built today |
+|---|---|---|
+| P1 | Manual-paste fallback when SecretAnt is absent: list only the names needed (CONSUMER-CONTRACT 2a) | a plan lists secret names; values come from any `Secrets` source |
+| P2 | Audit events, with no secret value in them; "an audit event per use" (CONSUMER-CONTRACT 3.1, DESIGN 7.3, 8.3, 10) | none are emitted |
+| P3 | Presence is believed only after a control URL answers from the same machine (CONSUMER-CONTRACT 3.2, DESIGN 4.3) | an unreachable host is an `Err`, never `Absent` |
+| P4 | The `Edge` trait: `ensure_certificate`, `status`, `renew_now`, an event stream (DESIGN 5.3, EDGE-AND-AGNOSTICISM) | `Target::tls_status` only |
+| P5 | A provider that fails its conformance run is refused (EDGE-AND-AGNOSTICISM) | `Unverified` until the consumer calls `trust_operations`; no code reads a conformance result |
+| P6 | The bind step reports "pending DNS" as a named error (DOMAINS-DESIGN) | the host's answer and the read-back |
+| P7 | Secret rotation: push, restart, read health, then revoke the old one (DESIGN 7.3) | `SetSecret` and `DeleteSecret` only |
+| P8 | WebHostAnt as a ConfigurAnt module: `list_choices`, `validate`, `on_change` (DESIGN 6.2) | a schema fragment, `project_settings`, `secret_sources` |
+| P9 | Upgrade flow (refuse a downgrade, back up and read the backup back, keep it); deploy beside the old and switch after health; keep the old certificate until the new name is verified (DESIGN 9.1, 9.2) | none of these |
