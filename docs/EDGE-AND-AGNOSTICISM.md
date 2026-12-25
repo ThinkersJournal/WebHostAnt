@@ -52,8 +52,8 @@ TLS/edge is a **capability interface** in WebHostAnt with several providers, lik
 | **Cloudflare edge** | The host terminates TLS; we only bind the name | A Cloudflare account | The no-technical-staff case (DESIGN.md 5.4) |
 | **Existing certificate** | The person supplies files | Nothing from us | Corporate IT that issues certificates itself |
 
-Interface (from DESIGN.md 5.3, unchanged): `ensure_certificate(names, challenge)`, `status()`, `renew_now()`, an event stream. A provider that fails its
-conformance run is `Unverified` and refused. The consumer names a *need* ("automatic certificate for these names"); WebHostAnt picks a provider that
+Interface (from DESIGN.md 5.3; **planned, not built: ROADMAP P4.** Today `Target::tls_status` is the only part that exists): `ensure_certificate(names, challenge)`, `status()`, `renew_now()`, an event stream. A provider that fails its
+conformance run is `Unverified` and refused (**planned, not built: ROADMAP P5.** Today an adapter is `Unverified` until the consumer opts in with `trust_operations`; nothing reads a conformance result). The consumer names a *need* ("automatic certificate for these names"); WebHostAnt picks a provider that
 satisfies it.
 
 ## Is "WebServAnt" needed? Ruled: yes, and it comes first
