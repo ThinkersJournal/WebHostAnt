@@ -605,6 +605,55 @@ mod tests {
     }
 
     #[test]
+    fn the_app_id_names_the_site_and_two_ids_are_two_sites() {
+        // README: the app id is the name the target holds a site under; two ids are two sites with their own addresses.
+        let dir = site_folder();
+        let mut host = Host::new(target());
+        let secrets = MapSecrets::new();
+        for id in ["one", "two"] {
+            let app = AppManifest::new(id).setting(FILES);
+            let config = Config::from([(FILES.to_string(), dir.path().display().to_string())]);
+            let plan = host.plan(&app, &config).unwrap();
+            host.apply_approved(&plan, &plan.digest(), &secrets)
+                .unwrap();
+        }
+        let one = host.target().address("one").expect("one is running");
+        let two = host.target().address("two").expect("two is running");
+        assert_ne!(one, two);
+        assert!(host.target().address("three").is_none());
+    }
+
+    #[test]
+    fn a_folder_that_does_not_exist_plans_fine_and_fails_the_apply() {
+        // README: `FILES` is not looked at when planning; an apply for a folder that is not there fails and does not report a healthy site.
+        let dir = site_folder();
+        let gone = dir.path().join("no-such-folder");
+        let mut host = Host::new(target());
+        let config = Config::from([(FILES.to_string(), gone.display().to_string())]);
+        let app = AppManifest::new(ID).setting(FILES);
+        let plan = host.plan(&app, &config).unwrap();
+        assert!(matches!(
+            host.apply_approved(&plan, &plan.digest(), &MapSecrets::new()),
+            Err(Error::ApplyFailed { .. })
+        ));
+    }
+
+    #[test]
+    fn without_bind_the_site_listens_on_a_free_loopback_port() {
+        // README: `BIND` is optional; without it the site listens on loopback at a free port.
+        let dir = site_folder();
+        let mut host = Host::new(target());
+        let app = AppManifest::new(ID).setting(FILES);
+        let config = Config::from([(FILES.to_string(), dir.path().display().to_string())]);
+        let plan = host.plan(&app, &config).unwrap();
+        host.apply_approved(&plan, &plan.digest(), &MapSecrets::new())
+            .unwrap();
+        let addr = host.target().address(ID).expect("running");
+        assert!(addr.ip().is_loopback(), "{addr}");
+        assert_ne!(addr.port(), 0);
+    }
+
+    #[test]
     fn a_changed_setting_restarts_the_site_once_and_a_second_plan_is_empty() {
         let dir = site_folder();
         let other = site_folder();
@@ -727,9 +776,44 @@ mod tests {
     }
 
     #[test]
+    fn a_deploy_code_step_is_refused_and_changes_nothing() {
+        // README: code upload is refused. The refusal is the step's, not only the `supports` declaration, and the app is left as it was.
+        let mut t = target();
+        t.apply_step(ID, &Step::Create, None).unwrap();
+        let before = t.snapshot(ID).unwrap();
+        let log_before = t.diagnostics();
+        let e = t
+            .apply_step(
+                ID,
+                &Step::DeployCode {
+                    version: "v1".into(),
+                },
+                None,
+            )
+            .unwrap_err();
+        assert!(
+            matches!(
+                e,
+                Error::Unsupported {
+                    op: Op::DeployCode,
+                    ..
+                }
+            ),
+            "{e:?}"
+        );
+        assert_eq!(t.snapshot(ID).unwrap(), before);
+        assert_eq!(t.diagnostics(), log_before);
+    }
+
+    #[test]
     fn secrets_and_domains_are_declared_no_and_reading_the_certificate_needs_trust() {
         let t = target();
-        for op in [Op::SetSecret, Op::DeleteSecret, Op::BindDomain] {
+        for op in [
+            Op::SetSecret,
+            Op::DeleteSecret,
+            Op::BindDomain,
+            Op::DeployCode,
+        ] {
             assert_eq!(t.supports(op), Support::No, "{op:?}");
         }
         // Served by `tls_status`, but like every operation it is `Unverified` until the target is told to trust it.
@@ -1034,6 +1118,48 @@ mod tests {
             .unwrap();
         }
         t
+    }
+
+    #[test]
+    fn without_acme_contact_the_site_has_no_automatic_certificates() {
+        // README: `ACME_CONTACT` is the switch; without it the site is plain HTTP and no authority is named anywhere.
+        let t = LocalTarget::new().unwrap();
+        let held = BTreeMap::from([(FILES.to_string(), ".".to_string())]);
+        let shown = format!("{:?}", t.site_of("app.test", &held).unwrap());
+        assert!(shown.contains("acme: None"), "{shown}");
+        assert!(!shown.contains("letsencrypt"), "{shown}");
+    }
+
+    #[test]
+    fn the_certificate_authority_is_staging_unless_the_settings_say_otherwise() {
+        // README: Let's Encrypt STAGING is the default; production is only reached by saying so (`ACME_STAGING=false`) or by naming another
+        // authority (`ACME_DIRECTORY`). Reading the authority from the built site's Debug output keeps this off the network.
+        let t = LocalTarget::new().unwrap();
+        let held = |extra: &[(&str, &str)]| {
+            let mut m = BTreeMap::from([
+                (ACME_CONTACT.to_string(), "ops@example.org".to_string()),
+                (FILES.to_string(), ".".to_string()),
+            ]);
+            for (k, v) in extra {
+                m.insert((*k).to_string(), (*v).to_string());
+            }
+            format!("{:?}", t.site_of("app.test", &m).unwrap())
+        };
+        let staging = "acme-staging-v02.api.letsencrypt.org";
+        let production = "https://acme-v02.api.letsencrypt.org/directory";
+        let default = held(&[]);
+        assert!(default.contains(staging), "{default}");
+        assert!(!default.contains(production), "{default}");
+        let on = held(&[(ACME_STAGING, "true")]);
+        assert!(on.contains(staging), "{on}");
+        let off = held(&[(ACME_STAGING, "false")]);
+        assert!(off.contains(production), "{off}");
+        let named = held(&[(ACME_DIRECTORY, "https://ca.example.test/dir")]);
+        assert!(named.contains("https://ca.example.test/dir"), "{named}");
+        assert!(
+            !named.contains(staging) && !named.contains(production),
+            "{named}"
+        );
     }
 
     #[test]

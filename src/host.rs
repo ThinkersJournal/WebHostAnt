@@ -811,6 +811,38 @@ mod tests {
         }
     }
 
+    #[test]
+    fn without_a_code_version_a_changed_code_gives_an_empty_plan() {
+        // README: the library cannot see code, so a manifest that names no `code_version` plans nothing for a code-only change.
+        let mut host = Host::new(crate::fake::FakeTarget::new());
+        let one = AppManifest::new("digest-app").code_version("abc123");
+        let plan = host.plan(&one, &Config::new()).unwrap();
+        host.apply(&plan, &crate::MapSecrets::new()).unwrap();
+        let unnamed = AppManifest::new("digest-app");
+        let again = host.plan(&unnamed, &Config::new()).unwrap();
+        assert!(again.is_empty(), "{:?}", again.steps());
+    }
+
+    #[test]
+    fn the_plan_text_names_a_secret_and_never_shows_a_value() {
+        let host = Host::new(FakeTarget::new());
+        let plan = host.plan(&app(), &config("https://a.example.org")).unwrap();
+        let text = plan.to_string();
+        assert!(
+            text.contains("set secret API_TOKEN (value not shown)"),
+            "{text}"
+        );
+        // The plan holds names only: the value is read at apply time, so it cannot be in any text the plan makes.
+        let debug = format!("{plan:?}");
+        assert!(!debug.contains("s3cr3t"), "{debug}");
+        let secrets = MapSecrets::new().with("API_TOKEN", "s3cr3t-plan-value");
+        let mut host = Host::new(FakeTarget::new());
+        let plan = host.plan(&app(), &config("https://a.example.org")).unwrap();
+        host.apply_approved(&plan, &plan.digest(), &secrets)
+            .unwrap();
+        assert!(!plan.to_string().contains("s3cr3t-plan-value"));
+    }
+
     fn without_token() -> AppManifest {
         AppManifest::new("digest-app").without_secret("API_TOKEN")
     }
@@ -1129,5 +1161,138 @@ mod survivor_tests {
             RollbackPoint::from_json(&bad),
             Err(Error::InvalidRollbackPoint { .. })
         ));
+    }
+
+    #[test]
+    fn the_library_answers_an_absent_or_foreign_app_before_asking_the_target_for_tls() {
+        // README: "The host library handles absent and foreign apps before calling `tls_status`." A target that counts its calls shows it.
+        use std::cell::Cell;
+        struct Spy(FakeTarget, Cell<u32>);
+        impl Target for Spy {
+            fn name(&self) -> &str {
+                "spy"
+            }
+            fn supports(&self, op: Op) -> Support {
+                self.0.supports(op)
+            }
+            fn locate(&self, id: &str) -> Result<Presence, Error> {
+                self.0.locate(id)
+            }
+            fn observe(&self, id: &str) -> Result<crate::Observed, Error> {
+                self.0.observe(id)
+            }
+            fn diagnostics(&self) -> String {
+                self.0.diagnostics()
+            }
+            fn apply_step(
+                &mut self,
+                id: &str,
+                step: &Step,
+                secret: Option<&crate::SecretValue>,
+            ) -> Result<(), Error> {
+                self.0.apply_step(id, step, secret)
+            }
+            fn tls_status(&self, _id: &str) -> Result<crate::TlsStatus, Error> {
+                self.1.set(self.1.get() + 1);
+                Err(Error::Target("asked the target".to_string()))
+            }
+        }
+        let absent = Host::new(Spy(FakeTarget::new(), Cell::new(0)));
+        assert!(
+            matches!(absent.tls_status("surv-app"), Err(Error::Target(m)) if m.contains("not deployed"))
+        );
+        assert_eq!(
+            absent.target().1.get(),
+            0,
+            "an absent app is answered by the library"
+        );
+        let foreign = Host::new(Spy(FakeTarget::new().holding_other_app(), Cell::new(0)));
+        assert!(matches!(
+            foreign.tls_status("surv-app"),
+            Err(Error::NotOurs { .. })
+        ));
+        assert_eq!(
+            foreign.target().1.get(),
+            0,
+            "a foreign app is answered by the library"
+        );
+        // Control: an app that is ours does reach the target.
+        let ours = Host::new(Spy(
+            FakeTarget::new().already_holding(("A", "1"), None),
+            Cell::new(0),
+        ));
+        assert!(
+            matches!(ours.tls_status("surv-app"), Err(Error::Target(m)) if m == "asked the target")
+        );
+        assert_eq!(ours.target().1.get(), 1);
+    }
+
+    #[test]
+    fn a_secret_deleted_by_the_apply_cannot_be_put_back_so_the_rollback_says_unknown() {
+        // README: a deleted or overwritten secret's old value is not in the snapshot, so the rollback is reported as `Unknown`, naming the secret.
+        let mut host = Host::new(
+            FakeTarget::new()
+                .already_holding(("BASE_URL", "https://a.example.org"), Some("API_TOKEN")),
+        );
+        let drop = AppManifest::new("surv-app")
+            .setting("BASE_URL")
+            .without_secret("API_TOKEN");
+        let plan = host.plan(&drop, &config()).unwrap();
+        let applied = host
+            .apply_approved(&plan, &plan.digest(), &MapSecrets::new())
+            .unwrap();
+        match host.rollback(&applied.rollback_point.unwrap()) {
+            Rollback::Unknown { details, .. } => {
+                assert!(
+                    details.iter().any(|d| d.contains("API_TOKEN")),
+                    "{details:?}"
+                );
+            }
+            other => panic!("the old secret value cannot come back, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn the_rollback_read_back_does_not_compare_domains() {
+        // README: "The read-back does not compare domains." A domain bound by the apply is still bound after the rollback, and the rollback says Restored.
+        let mut host = Host::new(FakeTarget::new());
+        let base = host.plan(&manifest(), &config()).unwrap();
+        let secrets = MapSecrets::new().with("API_TOKEN", "t");
+        host.apply_approved(&base, &base.digest(), &secrets)
+            .unwrap();
+        let with_domain = manifest().domain("app.example.org");
+        let plan = host.plan(&with_domain, &config()).unwrap();
+        let applied = host
+            .apply_approved(&plan, &plan.digest(), &secrets)
+            .unwrap();
+        let back = host.rollback(&applied.rollback_point.unwrap());
+        assert!(matches!(back, Rollback::Restored), "{back:?}");
+        let seen = host.target().observe("surv-app").unwrap();
+        assert!(
+            seen.domains.contains("app.example.org"),
+            "{:?}",
+            seen.domains
+        );
+    }
+
+    #[test]
+    fn a_rollback_point_is_not_signed_so_an_edited_one_loads_and_says_what_was_edited() {
+        // README: "a point is not signed". The claim is a warning to keep the file where only the deployer can write: an edited value is
+        // accepted, so nothing here may be read as proof of who wrote the file.
+        let mut host = Host::new(FakeTarget::new());
+        let secrets = MapSecrets::new().with("API_TOKEN", "t");
+        let first = host.plan(&manifest(), &config()).unwrap();
+        host.apply_approved(&first, &first.digest(), &secrets)
+            .unwrap();
+        let later = Config::from([("BASE_URL".to_string(), "https://b.example.org".to_string())]);
+        let second = host.plan(&manifest(), &later).unwrap();
+        let applied = host
+            .apply_approved(&second, &second.digest(), &secrets)
+            .unwrap();
+        let text = applied.rollback_point.unwrap().to_json();
+        let edited = text.replace("https://", "https://edited-");
+        assert_ne!(edited, text, "{text}");
+        let loaded = RollbackPoint::from_json(&edited).expect("an edited point still loads");
+        assert!(loaded.to_json().contains("https://edited-"), "{edited}");
     }
 }

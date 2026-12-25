@@ -184,13 +184,19 @@ fn main() -> Result<(), webhostant::Error> {
 
 ### Serve from this machine (feature `local`)
 
-`webhostant::local_target::LocalTarget` serves a folder with WebServAnt. It takes three settings, `FILES` (the folder), `BIND` (`ip:port`, loopback unless `allow_non_loopback()`)
+`webhostant::local_target::LocalTarget` serves a folder with WebServAnt. It takes three settings, `FILES` (the folder), `BIND` (`ip:port`, optional: without it the site listens on loopback at a free port; loopback unless `allow_non_loopback()`)
 and `PROXY` (`/prefix=http://upstream`), and the `ACME_*` settings for automatic certificates (`ACME_CONTACT` is the switch; Let's Encrypt **staging** is the default
-authority). It supports `Create`, `SetSetting`, `Restore` and `ReadTls`; secrets, domains and code upload are refused. Do not call it from inside an async runtime. Planning
-touches no network. `cargo run --features local --example local_staging` asks whether certificates would work here, against staging only. `webhostant::service` writes a
+authority). It supports `Create`, `SetSetting`, `Restore` and `ReadTls`; secrets, domains and code upload are refused. The site keeps serving for as long as the `LocalTarget` lives; dropping it, or ending the program, stops it, and nothing else does. The app id names the site (one `LocalTarget` holds a site per id, and the id is the name a certificate is asked for). `FILES` is not read when planning, and an apply for a folder that is not there fails; give it as an absolute path, since what a relative one resolves against is WebServAnt's. Without `ACME_CONTACT` the site is plain HTTP. Do not call it from inside an async runtime. Planning
+makes no network call by design (it reads the target's own state only); no test pins that. `cargo run --features local --example local_staging` asks whether certificates would work here, against staging only. `webhostant::service` writes a
 systemd unit or shows a Windows service definition for starting it on boot; it never runs `systemctl` and installs a file only when given that text's digest.
 
-```rust,ignore
+`plan.digest()` is a `String`; `apply_approved` takes it as `&str` and returns `Error::PlanChanged`, touching nothing, when the plan no longer matches it. With no secrets declared,
+pass an empty `MapSecrets::new()`. A `Host` owns its target, so dropping the `Host` stops the site. After an apply you can plan again on the same `Host`: a changed setting plans one
+`SetSetting`, and applying it restarts the site. `Observed` and `Snapshot` derive `Debug`, `Clone`, `PartialEq` and `Eq`; `Target` itself needs none of them.
+
+```rust,no_run
+# #[cfg(feature = "local")]
+# mod demo {
 use webhostant::local_target::LocalTarget;
 use webhostant::{AppManifest, Config, Host, Op};
 
@@ -205,15 +211,19 @@ fn main() -> Result<(), webhostant::Error> {
     print!("{}", host.plan(&app, &config)?);
     Ok(())
 }
+# }
+# fn main() {}
 ```
 
 ### Secrets from SecretAnt (feature `secretant`)
 
 `SecretAntSecrets::new(closure)` or `SecretAntStore::open(config)` is a `Secrets` source you pass to `apply_approved` in place of `EnvSecrets`. The closure maps a
-name to `Option<secretant::SecretValue>`, so add `secretant = "0.2.6"` to your own `Cargo.toml` (the version webhostant uses; `cargo tree -i secretant` shows it) to name that type, and turn on webhostant's `secretant` feature as well. `secretant::SecretValue` and `webhostant::SecretValue` are two different types. A value that is empty
+name to `Option<secretant::SecretValue>`, so add `secretant = "0.3.9"` to your own `Cargo.toml` (the version webhostant uses; `cargo tree -i secretant` shows it) to name that type, and turn on webhostant's `secretant` feature as well. `secretant::SecretValue` and `webhostant::SecretValue` are two different types. A value that is empty
 or not UTF-8 counts as missing, and nothing prints a value.
 
-```rust,ignore
+```rust,no_run
+# #[cfg(feature = "secretant")]
+# {
 use secretant::SecretValue;
 use webhostant::secretant_source::SecretAntSecrets;
 
@@ -221,15 +231,18 @@ let secrets = SecretAntSecrets::new(|name| {
     (name == "API_TOKEN").then(|| SecretValue::new(b"value".to_vec()))
 });
 // host.apply_approved(&plan, &plan.digest(), &secrets)?;
+# }
 ```
 
 ### Settings from ConfigurAnt (feature `configurant`)
 
-`project_settings(&config, &app)` takes a `&configurant::config::Config` (a resolved ConfigurAnt configuration; add `configurant = "0.14.1"` to your own `Cargo.toml`, the version webhostant uses, and turn on webhostant's `configurant` feature, to name it) and
+`project_settings(&config, &app)` takes a `&configurant::config::Config` (a resolved ConfigurAnt configuration; add `configurant = "0.15.0"` to your own `Cargo.toml`, the version webhostant uses, and turn on webhostant's `configurant` feature, to name it) and
 returns the `webhostant::Config` that `plan` takes. A schema value is matched by its `env` name, else its key; a value the schema marks secret is an error as a setting.
 `secret_sources(&config, &app)` returns a map from each secret's name to where it comes from (a reference such as `vault:TOKEN`), never a value.
 
-```rust,ignore
+```rust,no_run
+# #[cfg(feature = "configurant")]
+# {
 use webhostant::AppManifest;
 use webhostant::configurant_source::{project_settings, secret_sources};
 
@@ -239,6 +252,7 @@ fn read(config: &configurant::config::Config) -> Result<(), webhostant::Error> {
     let sources = secret_sources(config, &app)?; // BTreeMap<secret name, source reference>
     Ok(())
 }
+# }
 ```
 
 ## Write an adapter for another host
@@ -323,7 +337,8 @@ What each method must do:
 - `locate`: `Absent`, `Ours`, or `NotOurs` (something else is under this id, so mark what you create). A host you cannot reach is an `Err`, never `Absent`.
 - `observe`: read from the host itself, without your own marker. The host library calls it only after `locate` said `Ours`.
 - `locate` and `observe` must change nothing, and must not add to `diagnostics`.
-- `apply_step`: make one change. `secret` is `Some` only for `Step::SetSecret`; read it with `SecretValue::expose` and never log it. The same step may be applied
+- `Target` has no `Send`, `Sync` or `'static` bound.
+- `apply_step`: make one change. `secret` is `Some` only for `Step::SetSecret`; read it with `SecretValue::expose` (a `&str`) and never log it. The same step may be applied
   twice (the suite re-applies a whole plan, `Create` included), and the second time must succeed and change nothing.
 - `Op::DeployCode`: answer `Yes` only if `apply_step` handles `Step::DeployCode` and `observe` then reports that `version` in `code_version`; otherwise answer `No`
   and leave `code_version` as `None`.

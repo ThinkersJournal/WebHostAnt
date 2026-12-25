@@ -147,6 +147,44 @@ pub struct TlsStatus {
 }
 
 /// A place an app can be put. `locate` and `observe` take `&self` so planning cannot change a target.
+///
+/// There is no `Send`, `Sync` or `'static` bound: a target that holds an `Rc` is a valid target.
+///
+/// ```
+/// use std::rc::Rc;
+/// use webhostant::{Error, Observed, Op, Presence, Step, Support, Target};
+///
+/// struct NotSend(Rc<()>);
+/// impl Target for NotSend {
+///     fn name(&self) -> &str { "not-send" }
+///     fn supports(&self, _op: Op) -> Support { Support::No }
+///     fn locate(&self, _id: &str) -> Result<Presence, Error> { Ok(Presence::Absent) }
+///     fn observe(&self, _id: &str) -> Result<Observed, Error> { Ok(Observed::default()) }
+///     fn apply_step(&mut self, _id: &str, _s: &Step, _v: Option<&webhostant::SecretValue>) -> Result<(), Error> { Ok(()) }
+///     fn diagnostics(&self) -> String { String::new() }
+/// }
+/// let _ = NotSend(Rc::new(()));
+/// ```
+///
+/// Nor is there a `'static` bound: a target may borrow from its caller (`Rc<()>` is `'static`, so this one is the proof).
+///
+/// ```
+/// use std::rc::Rc;
+/// use webhostant::{Error, Observed, Op, Presence, Step, Support, Target};
+///
+/// struct Borrowing<'a>(&'a Rc<()>);
+/// impl Target for Borrowing<'_> {
+///     fn name(&self) -> &str { "borrowing" }
+///     fn supports(&self, _op: Op) -> Support { Support::No }
+///     fn locate(&self, _id: &str) -> Result<Presence, Error> { Ok(Presence::Absent) }
+///     fn observe(&self, _id: &str) -> Result<Observed, Error> { Ok(Observed::default()) }
+///     fn apply_step(&mut self, _id: &str, _s: &Step, _v: Option<&webhostant::SecretValue>) -> Result<(), Error> { Ok(()) }
+///     fn diagnostics(&self) -> String { String::new() }
+/// }
+/// let owner = Rc::new(());
+/// let target = Borrowing(&owner);
+/// assert_eq!(target.name(), "borrowing");
+/// ```
 pub trait Target {
     /// A short stable name, for messages.
     fn name(&self) -> &str;
@@ -169,7 +207,28 @@ pub trait Target {
     fn finish_apply(&mut self, _app_id: &str) -> Result<(), Error> {
         Ok(())
     }
-    /// What is held now, so a later [`Target::restore`] can put it back. Read-only. The default reads `locate` and `observe`.
+    /// What is held now, so a later [`Target::restore`] can put it back. Read-only: it takes `&self`, so it cannot apply a step.
+    /// The default reads `locate` and `observe`.
+    ///
+    /// Through a shared reference a step cannot be applied (this does not compile):
+    ///
+    /// ```compile_fail
+    /// use webhostant::{Step, Target};
+    /// fn snapshot_and_change<T: Target>(target: &T) {
+    ///     let _ = target.snapshot("app");
+    ///     let _ = target.apply_step("app", &Step::Create, None);
+    /// }
+    /// ```
+    ///
+    /// The control: the same body compiles once the reference is `&mut`.
+    ///
+    /// ```
+    /// use webhostant::{Step, Target};
+    /// fn snapshot_and_change<T: Target>(target: &mut T) {
+    ///     let _ = target.snapshot("app");
+    ///     let _ = target.apply_step("app", &Step::Create, None);
+    /// }
+    /// ```
     fn snapshot(&self, app_id: &str) -> Result<Snapshot, Error> {
         Ok(match self.locate(app_id)? {
             Presence::Ours => Snapshot {
@@ -253,5 +312,32 @@ mod survivor_tests {
                 ..
             })
         ));
+    }
+
+    #[test]
+    fn observed_and_snapshot_derive_what_the_readme_says() {
+        // README: `Observed` and `Snapshot` derive `Debug`, `Clone`, `PartialEq` and `Eq`. This stops compiling if one is dropped.
+        fn has<T: std::fmt::Debug + Clone + PartialEq + Eq>() {}
+        has::<Observed>();
+        has::<Snapshot>();
+    }
+
+    #[test]
+    fn the_default_tls_status_refuses() {
+        assert!(matches!(
+            Minimal.tls_status("a"),
+            Err(Error::Unsupported {
+                op: Op::ReadTls,
+                ..
+            })
+        ));
+    }
+
+    #[test]
+    fn the_default_snapshot_of_an_absent_app_is_empty_and_has_no_handle() {
+        let snapshot = Minimal.snapshot("a").unwrap();
+        assert!(!snapshot.existed);
+        assert_eq!(snapshot.observed, Observed::default());
+        assert!(snapshot.handle.is_none());
     }
 }

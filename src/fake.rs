@@ -336,6 +336,17 @@ mod survivor_tests {
     }
 
     #[test]
+    fn a_target_that_forgets_progress_still_reads_back_healthy_once_created() {
+        // The read-back it gives while "forgetting" keeps `healthy`: an app that was created answers true, and nothing else is remembered.
+        let mut t = FakeTarget::new().with_fault(Fault::ForgetsProgress);
+        assert!(!t.observe("a").unwrap().healthy);
+        t.apply_step("a", &Step::Create, None).unwrap();
+        let seen = t.observe("a").unwrap();
+        assert!(seen.healthy);
+        assert!(seen.settings.is_empty());
+    }
+
+    #[test]
     fn an_app_seen_but_not_deployed_is_not_healthy() {
         let t = FakeTarget::new().with_fault(Fault::ActsDuringPlan);
         assert_eq!(t.locate("a").unwrap(), Presence::Ours);

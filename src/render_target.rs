@@ -796,12 +796,50 @@ mod tests {
     }
 
     #[test]
+    fn a_deploy_code_step_is_refused_and_changes_nothing() {
+        let mut t = target(Server::default());
+        let calls_before = t.api_calls().len();
+        let e = t
+            .apply_step(
+                "app",
+                &Step::DeployCode {
+                    version: "v1".into(),
+                },
+                None,
+            )
+            .unwrap_err();
+        assert!(
+            matches!(
+                e,
+                Error::Unsupported {
+                    op: Op::DeployCode,
+                    ..
+                }
+            ),
+            "{e:?}"
+        );
+        // Nothing was changed: the refusal made no REST call at all.
+        assert_eq!(t.api_calls().len(), calls_before);
+    }
+
+    #[test]
     fn restore_and_read_tls_are_unverified_until_trusted_and_delete_secret_is_not_claimed() {
         let api = RenderApi::new(Server::default(), OWNER).unwrap();
         let plain = RenderTarget::new(api, "i", "starter", "/health", |_| true);
         assert_eq!(plain.supports(Op::Restore), Support::Unverified);
         assert_eq!(plain.supports(Op::ReadTls), Support::Unverified);
         assert_eq!(plain.supports(Op::DeleteSecret), Support::No);
+        assert_eq!(plain.supports(Op::DeployCode), Support::No);
+        // Trusting it changes nothing: Render has no way to upload code, so the answer stays No.
+        let trusting = RenderTarget::new(
+            RenderApi::new(Server::default(), OWNER).unwrap(),
+            "i",
+            "starter",
+            "/health",
+            |_| true,
+        )
+        .trust_operations(&[Op::DeployCode]);
+        assert_eq!(trusting.supports(Op::DeployCode), Support::No);
         assert_eq!(
             target(Server::default()).supports(Op::Restore),
             Support::Yes

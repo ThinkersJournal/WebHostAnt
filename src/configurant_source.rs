@@ -62,7 +62,7 @@ pub fn project_settings(resolved: &Resolved, manifest: &AppManifest) -> Result<C
             )));
         }
         if let Some(value) = resolved.value(&def.key) {
-            out.insert(name.clone(), text(&def.key, value)?);
+            out.insert(name.clone(), text(&def.key, value.expose())?);
         }
     }
     Ok(out)
