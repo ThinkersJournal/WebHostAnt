@@ -1428,3 +1428,237 @@ mod readme_claim_tests {
         assert!(host.target().observed.get() >= 1);
     }
 }
+
+#[cfg(test)]
+mod untested_row_tests {
+    use super::*;
+    use crate::fake::FakeTarget;
+    use crate::{AppManifest, Config, MapSecrets, Migrations, Renewal, TlsStatus};
+    use std::cell::Cell;
+
+    /// A `FakeTarget` with counters and switches: how often `locate` ran, how often `restore` ran, a target that cannot restore, one that reads
+    /// back unhealthy, and one whose certificate is bad.
+    struct Spy {
+        inner: FakeTarget,
+        locates: Cell<usize>,
+        restores: usize,
+        no_restore: bool,
+        unhealthy: bool,
+        bad_certificate: bool,
+    }
+
+    impl Spy {
+        fn new(inner: FakeTarget) -> Self {
+            Spy {
+                inner,
+                locates: Cell::new(0),
+                restores: 0,
+                no_restore: false,
+                unhealthy: false,
+                bad_certificate: false,
+            }
+        }
+    }
+
+    impl Target for Spy {
+        fn name(&self) -> &str {
+            self.inner.name()
+        }
+        fn supports(&self, op: Op) -> Support {
+            if self.no_restore && op == Op::Restore {
+                Support::No
+            } else {
+                self.inner.supports(op)
+            }
+        }
+        fn locate(&self, id: &str) -> Result<Presence, Error> {
+            self.locates.set(self.locates.get() + 1);
+            self.inner.locate(id)
+        }
+        fn observe(&self, id: &str) -> Result<crate::Observed, Error> {
+            let mut seen = self.inner.observe(id)?;
+            if self.unhealthy {
+                seen.healthy = false;
+            }
+            Ok(seen)
+        }
+        fn apply_step(
+            &mut self,
+            id: &str,
+            step: &Step,
+            secret: Option<&crate::SecretValue>,
+        ) -> Result<(), Error> {
+            self.inner.apply_step(id, step, secret)
+        }
+        fn restore(&mut self, id: &str, snapshot: &Snapshot) -> Result<(), Error> {
+            self.restores += 1;
+            self.inner.restore(id, snapshot)
+        }
+        fn tls_status(&self, id: &str) -> Result<TlsStatus, Error> {
+            if self.bad_certificate {
+                return Ok(TlsStatus {
+                    names: Vec::new(),
+                    not_after: Some("2000-01-01T00:00:00Z".to_string()),
+                    issuer: None,
+                    last_renewal: Renewal::Failed("expired".to_string()),
+                });
+            }
+            self.inner.tls_status(id)
+        }
+        fn diagnostics(&self) -> String {
+            self.inner.diagnostics()
+        }
+    }
+
+    fn manifest() -> AppManifest {
+        AppManifest::new("claim-app")
+            .setting("BASE_URL")
+            .secret("API_TOKEN")
+    }
+
+    fn config() -> Config {
+        Config::from([("BASE_URL".to_string(), "https://a.example.org".to_string())])
+    }
+
+    fn secrets() -> MapSecrets {
+        MapSecrets::new().with("API_TOKEN", "t")
+    }
+
+    #[test]
+    fn an_invalid_domain_is_refused_before_the_target_is_touched() {
+        // DOCS-CLAIMS 35 (DOMAINS-DESIGN): the name is checked "before the target is touched".
+        let host = Host::new(Spy::new(FakeTarget::new()));
+        let bad = manifest().domain("not a domain!");
+        assert!(matches!(
+            host.plan(&bad, &config()),
+            Err(Error::InvalidDomain { .. })
+        ));
+        assert_eq!(host.target().locates.get(), 0);
+        // The control: a valid name does reach the target.
+        host.plan(&manifest().domain("app.example.org"), &config())
+            .unwrap();
+        assert!(host.target().locates.get() >= 1);
+    }
+
+    #[test]
+    fn a_domain_bound_but_not_declared_is_left_alone_and_the_plan_never_unbinds() {
+        // DOCS-CLAIMS 38: "left alone and reported; the plan never unbinds".
+        let mut host = Host::new(FakeTarget::new());
+        let with = manifest().domain("app.example.org");
+        let first = host.plan(&with, &config()).unwrap();
+        host.apply(&first, &secrets()).unwrap();
+        let without = host.plan(&manifest(), &config()).unwrap();
+        assert!(without.is_empty(), "{without}");
+        assert!(
+            host.target()
+                .observe("claim-app")
+                .unwrap()
+                .domains
+                .contains("app.example.org")
+        );
+    }
+
+    #[test]
+    fn a_plan_that_needs_a_backup_restore_is_information_and_still_applies() {
+        // DOCS-CLAIMS 32: `NeedsBackupRestore` "is information, not a block".
+        let mut host = Host::new(FakeTarget::new());
+        let data = manifest().migrations(Migrations::ForwardOnlyOlderRefuses);
+        let plan = host
+            .plan_release(&data, &config(), Release::MigratesSchema)
+            .unwrap();
+        assert_eq!(plan.data, DataAfterRollback::NeedsBackupRestore);
+        let applied = host.apply(&plan, &secrets()).unwrap();
+        assert!(applied.read_back.healthy);
+    }
+
+    #[test]
+    fn a_target_that_cannot_restore_says_so_in_the_plan_and_returns_no_rollback_point() {
+        // DOCS-CLAIMS 55: the plan prints "this target cannot undo these changes" and `apply` returns no rollback point.
+        let mut able = Host::new(Spy::new(FakeTarget::new()));
+        let plan = able.plan(&manifest(), &config()).unwrap();
+        assert!(!plan.to_string().contains("cannot undo"), "{plan}");
+        assert!(
+            able.apply(&plan, &secrets())
+                .unwrap()
+                .rollback_point
+                .is_some()
+        );
+
+        let mut unable = Spy::new(FakeTarget::new());
+        unable.no_restore = true;
+        let mut host = Host::new(unable);
+        let plan = host.plan(&manifest(), &config()).unwrap();
+        assert!(
+            plan.to_string()
+                .contains("note: this target cannot undo these changes"),
+            "{plan}"
+        );
+        assert!(
+            host.apply(&plan, &secrets())
+                .unwrap()
+                .rollback_point
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn a_rollback_onto_a_host_that_now_holds_something_else_restores_nothing() {
+        // README-CLAIMS 140: a foreign app is not rolled back over.
+        let mut ours = Host::new(Spy::new(FakeTarget::new()));
+        let plan = ours.plan(&manifest(), &config()).unwrap();
+        let point = ours
+            .apply(&plan, &secrets())
+            .unwrap()
+            .rollback_point
+            .unwrap();
+        let mut foreign = Host::new(Spy::new(FakeTarget::new().holding_other_app()));
+        let back = foreign.rollback(&point);
+        assert!(matches!(back, Rollback::Unknown { .. }), "{back:?}");
+        assert_eq!(foreign.target().restores, 0);
+    }
+
+    #[test]
+    fn a_failed_health_check_leaves_the_app_as_the_apply_left_it() {
+        // README-CLAIMS 52: no automatic rollback after a failed health check.
+        let mut down = Spy::new(FakeTarget::new());
+        down.unhealthy = true;
+        let mut host = Host::new(down);
+        let plan = host.plan(&manifest(), &config()).unwrap();
+        match host.apply(&plan, &secrets()) {
+            Err(Error::ApplyFailed {
+                rollback_point: Some(_),
+                ..
+            }) => {}
+            other => panic!("{other:?}"),
+        }
+        assert_eq!(host.target().restores, 0);
+        let seen = host.target().inner.observe("claim-app").unwrap();
+        assert_eq!(
+            seen.settings.get("BASE_URL").map(String::as_str),
+            Some("https://a.example.org")
+        );
+    }
+
+    #[test]
+    fn the_read_back_does_not_ask_whether_the_certificate_is_valid() {
+        // DOCS-CLAIMS 40: certificate state stays in `tls_status`, not in `verify`.
+        let mut bad = Spy::new(FakeTarget::new());
+        bad.bad_certificate = true;
+        let mut host = Host::new(bad);
+        let plan = host.plan(&manifest(), &config()).unwrap();
+        host.apply(&plan, &secrets()).unwrap();
+        // The control: the certificate really is reported bad where it is asked for.
+        let status = host.tls_status("claim-app").unwrap();
+        assert!(matches!(status.last_renewal, Renewal::Failed(_)));
+    }
+
+    #[test]
+    fn the_default_snapshot_of_an_app_that_is_not_ours_is_refused() {
+        // README-CLAIMS 141: the default `snapshot` answers `NotOurs` for a foreign app (a rollback point is never taken of someone else's app).
+        let foreign = FakeTarget::new().holding_other_app();
+        assert!(matches!(
+            Target::snapshot(&foreign, "claim-app"),
+            Err(Error::NotOurs { .. })
+        ));
+    }
+}

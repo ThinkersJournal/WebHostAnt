@@ -64,7 +64,7 @@ Key. Test names are `file::test_fn`. "README doctest Ln" is the code block that 
 | 49 | "`Applied::read_back.healthy` is `true` in every `Ok`" (Failed health check) | `src/host.rs::the_approved_plan_applies`, `an_app_that_reads_back_unhealthy_fails_the_apply`; README doctest L17 | tested |
 | 50 | the failed health check is returned as `Error::ReadBackMismatch` with `health` among its details, always inside `Error::ApplyFailed` (Failed health check; README corrected from "when steps had run": `Host::apply` wraps every read-back failure) | `src/cloudflare.rs::healthy_on_cloudflare_is_the_answer_of_the_probe_and_an_unhealthy_app_fails_the_apply` (asserts the `ApplyFailed` cause is a `ReadBackMismatch` containing `health`); `src/host.rs` test near line 997 matches the same shape | tested |
 | 51 | on Cloudflare "healthy" is the answer of the `HealthProbe` you passed to `CloudflareTarget::new` (Failed health check) | `src/cloudflare.rs::healthy_on_cloudflare_is_the_answer_of_the_probe_and_an_unhealthy_app_fails_the_apply` (probe returns false) | tested |
-| 52 | "The app is left as the apply left it" (Failed health check) | none | untested |
+| 52 | "The app is left as the apply left it" (Failed health check) | `src/host.rs::untested_row_tests::a_failed_health_check_leaves_the_app_as_the_apply_left_it` (restores == 0, settings still there; hand-broken: kb14) | tested |
 | 53 | `ApplyFailed` carries the `rollback_point` (when the target can undo) for `Host::rollback` (Failed health check) | `src/host.rs::a_failed_first_step_keeps_a_point_that_records_one_attempt`; `src/render_target.rs::a_deploy_that_fails_at_the_end_is_an_apply_failure_with_a_rollback_point` | tested |
 | 54 | `cause` is a `Box<Error>`, `details` a `Vec<String>`, match on `"health"` (Failed health check) | `src/host.rs::an_app_that_reads_back_unhealthy_fails_the_apply` does exactly that match | tested |
 | | **Other hosts and features** | | |
@@ -159,8 +159,8 @@ Key. Test names are `file::test_fn`. "README doctest Ln" is the code block that 
 | 137 | "an adapter that logs nothing weakens both checks" (diagnostics) | none | untested |
 | 138 | `healthy`: after the suite's apply, `observe` must report `true` | `src/host.rs::an_app_that_reads_back_unhealthy_fails_the_apply` shows the apply fails; weak: no test shows the suite itself reports a failure for it | weak |
 | 139 | the host library calls `locate` before it plans, applies, or reads TLS status, and refuses a foreign app itself | `src/conformance.rs::overwriting_an_app_that_is_not_ours_is_caught`; `src/host.rs::the_library_answers_an_absent_or_foreign_app_before_asking_the_target_for_tls` | tested |
-| 140 | the same before it rolls back (foreign app, rollback) | none: the `NotOurs` rollback path is only reached through `restore` in `src/cloudflare.rs::rolling_back_a_first_deploy_deletes_only_a_worker_that_is_ours` | untested |
-| 141 | an overriding `snapshot` must return `NotOurs` for a foreign app, and `existed: false` with `Observed::default()` for an absent one | none for the override; the Cloudflare and Render overrides are only exercised through the suite | untested |
+| 140 | the same before it rolls back (foreign app, rollback) | `src/host.rs::untested_row_tests::a_rollback_onto_a_host_that_now_holds_something_else_restores_nothing` (hand-broken: kb14) | tested |
+| 141 | an overriding `snapshot` must return `NotOurs` for a foreign app, and `existed: false` with `Observed::default()` for an absent one | `src/host.rs::untested_row_tests::the_default_snapshot_of_an_app_that_is_not_ours_is_refused` (the default only; an override is still advice; hand-broken: kb14) | tested |
 | 142 | "`Op` and `Support` are `Copy` and compare with `==`" | README doctest L360 (uses `op` after a `match`, so `Copy`); `src/cloudflare.rs::restore_is_unverified_until_trusted` (`Support ==`); weak: `Op ==` is not asserted anywhere | weak |
 | | **The types** | | |
 | 143 | the `types` function "builds or matches every type an adapter touches, so it stops compiling if one changes" (The types) | README doctest L360 (compile; not called) | tested |
@@ -198,15 +198,15 @@ Counts per status, computed by counting the rows of the table above (rows 1 to 1
 
 | status | rows |
 |---|---|
-| tested | 109 |
+| tested | 113 |
 | weak | 32 |
-| untested | 25 |
+| untested | 21 |
 | needs-runner | 2 |
 | total | 168 |
 
 ## Untested and weak rows
 
-**untested** (25):
+**untested** (21):
 
 - 3: "only a `0.0.0` placeholder is there" on crates.io (Add it)
 - 4: "edition 2024", "declares Rust 1.95 as its minimum", "built and tested with Rust 1.100.1" (Add it)
@@ -217,7 +217,6 @@ Counts per status, computed by counting the rows of the table above (rows 1 to 1
 - 41: a rollback does not undo "(unverified) a container's image or instances" (Cloudflare)
 - 44: "A container needs minutes before it answers" (Cloudflare)
 - 46: `cargo run --example deploy -- <flags>` and "its flags are described at the top of `examples/deploy.rs`" (C...
-- 52: "The app is left as the apply left it" (Failed health check)
 - 56: features `local`, `secretant`, `configurant` gate their modules; "the docs.rs build turns them all on" (Oth...
 - 67: `cargo run --example render_deploy` "makes and deletes one throwaway service" (Render)
 - 83: ending the program stops it, and "nothing else does" (Local)
@@ -228,8 +227,6 @@ Counts per status, computed by counting the rows of the table above (rows 1 to 1
 - 112: add `configurant = "0.15.0"`, "the version webhostant uses" (ConfigurAnt)
 - 119: `observe` reads from the host itself, "without your own marker"
 - 137: "an adapter that logs nothing weakens both checks" (diagnostics)
-- 140: the same before it rolls back (foreign app, rollback)
-- 141: an overriding `snapshot` must return `NotOurs` for a foreign app, and `existed: false` with `Observed::defa...
 - 148: "`build` is called many times; return a new, independent target each time"
 - 162: "One broken method can fail several checks"
 

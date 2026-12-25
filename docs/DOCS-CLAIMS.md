@@ -45,16 +45,16 @@ Every behavioural claim in nine design and reference docs under `docs/` (CONSUME
 | 29 | the statement is part of `Plan::digest`, so an approved plan cannot have its data warning edited away; "a test edits the sentence away and the plan is refused" (The statement) | `src/host.rs::an_approved_plan_with_the_warning_edited_away_is_refused` (`edited.data = Follows`, `Error::PlanChanged`) | tested |
 | 30 | changing either input (policy, release flag) changes the digest (Conformance) | `src/host.rs::an_approved_plan_with_the_warning_edited_away_is_refused` changes the stored statement directly; weak: no test builds two plans from different policies or flags and compares digests (the chain policy -> statement is row 25, statement -> digest is row 29) | weak |
 | 31 | a forward-only-refuses plan that migrates never prints "follows" (Conformance) | `src/host.rs::a_refusing_migration_never_prints_follows` | tested |
-| 32 | `NeedsBackupRestore` "is information, not a block": an apply is still allowed (The statement) | none: the only apply of a data-bearing plan is the refused edited one in row 29 | untested |
+| 32 | `NeedsBackupRestore` "is information, not a block": an apply is still allowed (The statement) | `src/host.rs::untested_row_tests::a_plan_that_needs_a_backup_restore_is_information_and_still_applies` (hand-broken: kb14) | tested |
 | 33 | `Host::rollback` "is unchanged: it still touches code, settings and secret names only, and never data" (The statement) | none (README-CLAIMS #38) | untested |
 | | **DOMAINS-DESIGN.md** | | |
 | 34 | a bad host name (scheme, port, path, wildcard, IP literal, ...) is `Error::InvalidDomain` at `plan` (Proposed additions 1) | `src/manifest.rs::host_names_are_accepted_and_everything_else_is_not` (thirteen bad names); the host refusing it: the suite check in `src/conformance.rs` (domain check, `https://app.example.org/x` must be `InvalidDomain`) run by `a_correct_target_passes_every_check` | tested |
-| 35 | ... "before the target is touched" (1) | none: `plan_release` validates before `locate` (`src/host.rs` lines 396-404) but no spy shows no target call | untested |
+| 35 | ... "before the target is touched" (1) | `src/host.rs::untested_row_tests::an_invalid_domain_is_refused_before_the_target_is_touched` (spy counts `locate`; hand-broken: kb14) | tested |
 | 36 | a `BindDomain` step "names the domain and nothing else: no DNS records, no certificate material" (2) | README-CLAIMS #144: README doctest L360 builds `Step::BindDomain { name }` exhaustively (compile only) | tested |
 | 37 | `plan` adds a `BindDomain` step for each declared name not already bound (3) | `src/conformance.rs` domain check ("the plan has no bind step for a declared domain", second plan empty) via `a_correct_target_passes_every_check`; `a_host_that_loses_state_after_the_read_back_fails_the_re_plans` ("a second plan is not empty") | tested |
-| 38 | names bound but not declared are "left alone and reported"; the plan never unbinds (3) | none: no test gives a target an extra bound name and plans | untested |
+| 38 | names bound but not declared are "left alone and reported"; the plan never unbinds (3) | `src/host.rs::untested_row_tests::a_domain_bound_but_not_declared_is_left_alone_and_the_plan_never_unbinds` (hand-broken: kb14) | tested |
 | 39 | `verify` fails with `ReadBackMismatch { details: ["domain <name>"] }` if a declared name is not bound (4) | `src/conformance.rs::a_bind_that_binds_nothing_is_caught` (a `DomainNotBound` fault fails the domain check); weak: the check passes for any apply error, so neither `ReadBackMismatch` nor the `"domain <name>"` detail (`src/host.rs` line 708) is asserted | weak |
-| 40 | `verify` does not require a valid certificate: certificate state stays in `tls_status` (4) | none | untested |
+| 40 | `verify` does not require a valid certificate: certificate state stays in `tls_status` (4) | `src/host.rs::untested_row_tests::the_read_back_does_not_ask_whether_the_certificate_is_valid` (hand-broken: kb14) | tested |
 | 41 | the apply lists the domain it added in `Applied` (5) | the suite's domain check asserts `read_back.domains == ["app.example.org"]` (`a_correct_target_passes_every_check`; `a_bind_that_binds_nothing_is_caught` shows the check can fail) | tested |
 | 42 | rollback does not unbind a name an apply added; `check_restored` does not compare domains (5) | README-CLAIMS #40, #133: `src/host.rs::the_rollback_read_back_does_not_compare_domains` | tested |
 | 43 | the bind is idempotent (second plan empty) (6) | row 37 | tested |
@@ -71,7 +71,7 @@ Every behavioural claim in nine design and reference docs under `docs/` (CONSUME
 | 52 | `apply` records `Applied` / `Skipped` / `Failed` per step, also in the error (1) | `src/conformance.rs::a_correct_target_passes_every_check` (the "failed apply says which steps ran" check asserts `[Applied, ..., Failed]` for a last-step fault); weak: `Skipped` is never asserted (the failing step is the last one), and `src/host.rs::a_failed_first_step_keeps_a_point_that_records_one_attempt` asserts only `attempted == 1` | weak |
 | 53 | a re-run of the plan after a partial apply completes without repeating finished steps (1) | `src/conformance.rs::a_host_that_never_shows_progress_fails_the_resume_check` (and the passing run); README-CLAIMS #156 is weak for the fault half only | tested |
 | 54 | `apply` takes a read-only snapshot before the first step; it holds secret names only, never values (2) | README-CLAIMS #128, #32: compile_fail doctest on `Target::snapshot`; `tests/rollback_point.rs::a_kept_point_rolls_back_from_a_new_host` | tested |
-| 55 | `Op::Restore` is optional; adapters that cannot snapshot answer `No` and `Plan` then prints "this target cannot undo these changes" and `apply` returns no rollback point (3; Ruled by the PM) | `src/conformance.rs` check "whether an apply can be undone is stated before it runs" asserts exactly this; weak/untested: it runs only on each suite's `Empty` target, and every one of those has `Restore` = `Yes` (`src/cloudflare.rs::restore_is_unverified_until_trusted` shows the untrusted `Unverified` case exists, but no test plans through such a target), so the `!can` branch is never executed | untested |
+| 55 | `Op::Restore` is optional; adapters that cannot snapshot answer `No` and `Plan` then prints "this target cannot undo these changes" and `apply` returns no rollback point (3; Ruled by the PM) | `src/host.rs::untested_row_tests::a_target_that_cannot_restore_says_so_in_the_plan_and_returns_no_rollback_point` (a target whose `Restore` is `No`; hand-broken: kb14) | tested |
 | 56 | `Host::rollback` returns `Restored`, `Unchanged` or `Unknown { reason, details }`; "A failed or unverifiable rollback is never `Restored`" (4) | `src/conformance.rs::a_restore_that_does_nothing_reads_back_as_unknown` (`Unknown`, details non-empty), `nothing_applied_means_nothing_to_undo` (`Unchanged`); README-CLAIMS #37 | tested |
 | 57 | an unreachable host during rollback yields `Unknown`, never `Restored` (Conformance checks) | README-CLAIMS #157: suite check "a rollback on an unreachable host is Unknown" run on three fakes (`src/cloudflare.rs::the_conformance_suite_passes_against_the_fake_wrangler`, `DropsAfterApply`); `Host::rollback` returns `Unknown` on a `locate` error (`src/host.rs` line 612) | tested |
 | 58 | a rollback after an apply returns the observed state to the snapshot (Conformance checks) | `src/cloudflare.rs::rolling_back_returns_settings_and_secret_names_to_the_snapshot`; `src/render_target.rs::rolling_back_goes_to_the_deploy_live_at_the_snapshot_and_puts_variables_back`; `src/conformance.rs` check "rollback puts the app back, proven by read-back" | tested |
@@ -157,9 +157,9 @@ Counted by `grep` over the table rows above (rows 1 to 128; the nine section-hea
 
 | status | rows |
 |---|---|
-| tested | 68 |
+| tested | 73 |
 | weak | 22 |
-| untested | 34 |
+| untested | 29 |
 | needs-runner | 4 |
 | total | 128 |
 
