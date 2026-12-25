@@ -25,13 +25,13 @@ Every behavioural claim in nine design and reference docs under `docs/` (CONSUME
 | 10 | "Errors say what the person should do next" (2) | none: `src/error.rs` has no tests; tests only assert `contains(..)` on single phrases (for example `src/cloudflare.rs::a_failed_rollback_is_an_error_and_says_so`) | untested |
 | 11 | "an operation an adapter does not support returns a named error, never a partial success" (2) | README-CLAIMS #14, #115: `src/cloudflare.rs::an_untrusted_adapter_refuses_to_plan`; `src/conformance.rs::claiming_support_it_lacks_is_caught` (check "an unsupported operation is an error") | tested |
 | 12 | rule 1: no secret value in a plan or a log (3.1) | README-CLAIMS #8, #135: `src/conformance.rs::a_secret_in_the_log_is_caught`, `a_failure_never_contains_the_canary`; `src/cloudflare.rs::a_failed_secret_put_does_not_echo_the_value`; `src/render_target.rs::a_secret_is_listed_by_name_only_and_its_value_is_in_no_read_log_or_error` | tested |
-| 13 | rule 1: no secret value on a command line (3.1) | `src/cloudflare.rs::a_call_never_shows_its_stdin` pins that `Debug` of a `Call` hides the stdin value; weak: no test asserts that the argv the fake wrangler saw lacks the value (the design puts it on stdin, `src/cloudflare.rs` line 265 comment) | weak |
+| 13 | rule 1: no secret value on a command line (3.1) | `src/cloudflare.rs::a_secret_value_is_never_in_an_argument_of_a_wrangler_call` (hand-broken: kb15) | tested |
 | 14 | rule 1: no secret value in a file WebHostAnt writes (3.1) | README-CLAIMS #32: `tests/rollback_point.rs::a_kept_point_rolls_back_from_a_new_host` (rollback-point JSON lacks the value); the systemd unit / Windows definition (`src/service.rs`) take no secret and no test says so | weak |
 | 15 | rule 1: no secret value in an audit event (3.1) | none: this crate emits no audit events (`grep -rni audit src` finds one comment, in `src/secretant_source.rs`, saying neither source offers an audit) | untested |
 | 16 | rule 2: nothing is believed "not installed" unless a control URL known to answer is reachable from the same machine in the same run (3.2, DESIGN 4.3) | the weaker built form, "an unreachable host is an `Err`, never `Absent`", is README-CLAIMS #117 (tested); the control-URL mechanism itself: `grep -rni "control url" src` finds nothing, no code, no test | untested |
 | 17 | rule 3: a site that is not the consumer's app is never overwritten (3.3) | README-CLAIMS #42, #139: `src/conformance.rs::overwriting_an_app_that_is_not_ours_is_caught`; `src/cloudflare_domains.rs::a_hostname_held_by_another_worker_is_never_overwritten` | tested |
 | 18 | rule 4: a server-side probe refuses loopback and link-local addresses unless the operator opts in (3.4) | `src/probe.rs::the_default_refuses_a_loopback_address_that_would_answer` (live server, opt-in control `a_200_is_healthy`); `the_cloud_metadata_address_is_refused` (169.254.169.254) | tested |
-| 19 | rule 4: ... and private-range addresses (10/8, 172.16/12, 192.168/16) (3.4) | none: only 127.0.0.1 and 169.254.169.254 are tried; the guard is `httpant-client`'s `refuse_private_addresses` (`src/probe.rs` line 122) | weak |
+| 19 | rule 4: ... and private-range addresses (10/8, 172.16/12, 192.168/16) (3.4) | `src/probe.rs::weakest_tests::the_private_ranges_are_refused_and_the_guard_is_what_refuses_them` (hand-broken: kb15) | tested |
 | 20 | rule 5: "No telemetry, no accounts, no stored credentials; a credential lives in memory for one run" (3.5) | none (an absence); README-CLAIMS #73 is weak for the in-memory half | untested |
 | 21 | the consumer depends on a small public surface (`AppManifest`, `Host`, `Plan`, `Applied`, `ReadBack`, `Target`) and adapters live in this crate "behind cargo features, so a consumer pays only for the targets it enables" (4) | none, and false for two adapters: `Cargo.toml` `[features]` gates only `configurant`, `local`, `secretant`; the Cloudflare and Render adapters and the domains path are always compiled (README-CLAIMS #56, #58, #69) | untested |
 | 22 | "No consumer code is linked into WebHostAnt; no WebHostAnt type names a consumer" (4) | none: `grep -rli humboldt src` finds only comments in `src/cloudflare.rs`, `src/preflight.rs`, `src/probe.rs` | untested |
@@ -127,7 +127,7 @@ Every behavioural claim in nine design and reference docs under `docs/` (CONSUME
 | 103 | DESIGN 2/8.2: a missing capability row means `Unverified` and an unproven `yes` does not satisfy a need | README-CLAIMS #1, #14, #115 (a plan needing an `Unverified` op fails `Unsupported`) | tested |
 | 104 | DESIGN 4.3: "host says ours means reconfigure or upgrade and **never** a clean install"; a deployment that is not ours means stop | `src/host.rs::a_code_only_change_is_planned_and_an_unrecordable_name_is_refused` (an app that is ours plans only `[DeployCode]`, no `Create`); not ours: README-CLAIMS #42, #139 | tested |
 | 105 | DESIGN 4.2 / 10: "refuse private, loopback and link-local targets by default ... pin the resolved address" | refusal: rows 18-19; "resolves the name once and connects to that address": none | weak |
-| 106 | DESIGN 10: "`https` only; verify the certificate chain and name; no redirect to another host" | https only and no redirect followed: row 85, row 84; verify chain and name: none (no TLS handshake through `HealthProbe` or `HttpRest`, README-CLAIMS #5) | weak |
+| 106 | DESIGN 10: "`https` only; verify the certificate chain and name; no redirect to another host" | `src/probe.rs::weakest_tests::a_server_whose_certificate_no_known_authority_vouches_for_is_not_healthy` (fixture CA served locally; chain verified); https-only and no-redirect: rows 84, 85 (hand-broken: kb15) | tested |
 | 107 | DESIGN 7.3: "After a push, read back that the name exists ... never the value" | row 23 | tested |
 | 108 | DESIGN 7.3: "A rotated secret is pushed, the app restarted, health read back, and only then is the old one revoked" | none: no rotation step exists (`Step` has `SetSecret` and `DeleteSecret` only) | untested |
 | 109 | DESIGN 8.1: "no adapter acts during `plan`"; every apply returns a read-back (exit zero is never the result) | README-CLAIMS #7, #9 | tested |
@@ -157,8 +157,8 @@ Counted by `grep` over the table rows above (rows 1 to 128; the nine section-hea
 
 | status | rows |
 |---|---|
-| tested | 73 |
-| weak | 22 |
+| tested | 76 |
+| weak | 19 |
 | untested | 29 |
 | needs-runner | 4 |
 | total | 128 |
