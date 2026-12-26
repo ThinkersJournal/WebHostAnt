@@ -136,7 +136,7 @@ impl fmt::Display for Error {
             ),
             Error::InvalidRollbackPoint { reason } => write!(
                 f,
-                "this is not a rollback point WebHostAnt can use: {reason}"
+                "this is not a rollback point WebHostAnt can use: {reason}; pass the rollback point `apply` returned, unchanged"
             ),
             Error::SecretBothWays { name } => write!(
                 f,
@@ -152,3 +152,80 @@ impl fmt::Display for Error {
 }
 
 impl std::error::Error for Error {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The words each error uses to tell the person what to do next. An exhaustive match, so a new variant must be given its advice here.
+    /// `Target` relays the target's own text, which this crate cannot complete.
+    fn advice(e: &Error) -> Option<&'static str> {
+        match e {
+            Error::NotOurs { .. } => Some("Pick another name or target"),
+            Error::Unsupported { .. } => Some("choose a target that does"),
+            Error::MissingSecret { .. } => Some("Provide it"),
+            Error::MissingSetting { .. } => Some("add it to the configuration"),
+            Error::ReadBackMismatch { .. } => Some("re-run the plan"),
+            Error::ApplyFailed { rollback_point, .. } => Some(if rollback_point.is_some() {
+                "Roll back with the rollback point"
+            } else {
+                "plan again to see what is left"
+            }),
+            Error::TimedOut { .. } => Some("plan again to see what is left"),
+            Error::InvalidDomain { .. } => Some("use letters, digits, hyphens and dots only"),
+            Error::InvalidCodeVersion { .. } => Some("use 1 to 64 ASCII letters"),
+            Error::InvalidRollbackPoint { .. } => Some("pass the rollback point `apply` returned"),
+            Error::SecretBothWays { .. } => Some("Keep it in one list"),
+            Error::PlanChanged => Some("make a new plan and approve it again"),
+            Error::Target(_) => None,
+        }
+    }
+
+    #[test]
+    fn every_error_that_is_ours_says_what_to_do_next() {
+        let s = |x: &str| x.to_string();
+        let applied = vec![
+            StepOutcome::Applied,
+            StepOutcome::Failed,
+            StepOutcome::Skipped,
+        ];
+        let all = [
+            Error::NotOurs { app: s("a") },
+            Error::Unsupported {
+                target: s("t"),
+                op: Op::SetSecret,
+            },
+            Error::MissingSecret { name: s("N") },
+            Error::MissingSetting { name: s("N") },
+            Error::ReadBackMismatch {
+                details: vec![s("d")],
+            },
+            Error::ApplyFailed {
+                steps: applied,
+                cause: Box::new(Error::PlanChanged),
+                rollback_point: None,
+            },
+            Error::TimedOut {
+                what: s("w"),
+                after: Duration::from_secs(3),
+            },
+            Error::InvalidDomain { name: s("x") },
+            Error::InvalidCodeVersion { version: s("x") },
+            Error::InvalidRollbackPoint { reason: s("r") },
+            Error::SecretBothWays { name: s("N") },
+            Error::PlanChanged,
+            Error::Target(s("the host did not answer")),
+        ];
+        let mut with_advice = 0;
+        for e in &all {
+            let shown = e.to_string();
+            if let Some(words) = advice(e) {
+                assert!(shown.contains(words), "`{shown}` does not say `{words}`");
+                with_advice += 1;
+            } else {
+                assert!(shown.contains("the host did not answer"), "{shown}");
+            }
+        }
+        assert_eq!(with_advice, all.len() - 1);
+    }
+}
