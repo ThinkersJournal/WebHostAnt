@@ -36,7 +36,7 @@ Key. Test names are `file::test_fn`. "README doctest Ln" is the code block that 
 | 22 | "Every deploy passes `--keep-vars`" (Cloudflare, `vars`) | same test; weak: wrangler accepts the call with or without the flag, and no fake asserts it | weak |
 | 23 | a config `vars` entry named like a setting comes back on a later deploy ("reasoned from those rules, not tried") (Cloudflare, `vars`) | none: the README itself says it was not tried | untested |
 | 24 | "A plan never removes a variable it does not name" (Cloudflare, `vars`) | `src/host.rs::untested_row_tests::a_setting_the_manifest_does_not_name_is_never_removed_by_a_plan` (hand-broken: kb15) | tested |
-| 25 | "WebHostAnt does not read your code" (Cloudflare) | none | untested |
+| 25 | "WebHostAnt does not read your code" (Cloudflare) | none; Hand check 2026-12-26 at f58f5b1 (not a test): grep of read_to_string, fs::read(, File::open in src/cloudflare.rs, host.rs, probe.rs finds nothing; the same pattern finds two uses in tests/real_cloudflare.rs | untested |
 | 26 | with `code_version` and `Op::DeployCode` trusted, a plan redeploys when the Worker records another name (Cloudflare) | `src/host.rs::a_code_only_change_is_planned_and_an_unrecordable_name_is_refused`; `src/cloudflare.rs::the_conformance_suite_passes_against_the_fake_wrangler` (DeployCode trusted; the suite reads `code_version` back); `src/conformance.rs::code_that_is_never_recorded_is_caught` | tested |
 | 27 | the recorded name lives in the plain var `WEBHOSTANT_CODE` (Cloudflare) | row 26 tests; weak: the same constant `CODE_MARKER` is used on both sides, so renaming it passes | weak |
 | 28 | "Without a `code_version`, code is uploaded only by a step that creates the Worker or changes a setting" (Cloudflare) | `src/cloudflare.rs::a_deploy_is_waited_for_when_asked_and_a_secret_put_is_not` shows a secret put does not deploy; weak: the fake wrangler does not model code, so nothing shows what a deploy uploads | weak |
@@ -57,7 +57,7 @@ Key. Test names are `file::test_fn`. "README doctest Ln" is the code block that 
 | 43 | `CloudflareTarget::with_ready_wait` waits for a container after a deploy (Cloudflare) | `src/cloudflare.rs::a_deploy_is_waited_for_when_asked_and_a_secret_put_is_not`, `a_deploy_whose_app_never_comes_up_fails_the_step` | tested |
 | 44 | "A container needs minutes before it answers" (Cloudflare) | none; a fact about Cloudflare (`src/probe.rs::a_container_that_comes_up_late_is_waited_for_and_every_answer_is_kept` tests the waiting helper only) | untested |
 | 45 | `cargo run --example preflight` "checks your machine" (Cloudflare) | `src/preflight.rs::a_ready_machine_passes_every_check`, `not_logged_in_and_no_wrangler_block`, `a_missing_scope_is_named_and_blocks`; weak: the library logic is tested with fakes, the example's `main` is only compiled by `cargo test --all-targets`, never run | weak |
-| 46 | `cargo run --example deploy -- <flags>` and "its flags are described at the top of `examples/deploy.rs`" (Cloudflare) | none | untested |
+| 46 | `cargo run --example deploy -- <flags>` and "its flags are described at the top of `examples/deploy.rs`" (Cloudflare) | `tests/repo_claims.rs::every_flag_the_deploy_example_takes_is_described_at_the_top_of_the_file` (the header gained `--health-path` and `--code-version`, which it had left out) (hand-broken: kb17) | tested |
 | | **A failed health check** | | |
 | 47 | `Host::apply_approved` reads the target back and an unhealthy app returns an error: `Error::ReadBackMismatch` with `health` in its details, inside `Error::ApplyFailed` (Failed health check) | `src/host.rs::an_app_that_reads_back_unhealthy_fails_the_apply` (the README names it); `src/cloudflare.rs::healthy_on_cloudflare_is_the_answer_of_the_probe_and_an_unhealthy_app_fails_the_apply` | tested |
 | 48 | the same for `Host::apply` (Failed health check) | same tests (`apply_approved` calls `apply`, `src/host.rs` lines 503-518; no test calls `apply` on an unhealthy target directly) | weak |
@@ -105,7 +105,7 @@ Key. Test names are `file::test_fn`. "README doctest Ln" is the code block that 
 | 86 | "`FILES` is not read when planning, and an apply for a folder that is not there fails" (Local) | `src/local_target.rs::a_folder_that_does_not_exist_plans_fine_and_fails_the_apply` (pins only "the apply fails"; stronger known-bad kb11 still passes); `src/local_target.rs::after_a_failed_apply_for_a_missing_folder_no_site_is_reported_healthy` (nothing is left serving, nothing reads back healthy) | tested |
 | 87 | `FILES` should be absolute; "what a relative one resolves against is WebServAnt's" (Local) | none | untested |
 | 88 | "Do not call it from inside an async runtime" (Local) | none | untested |
-| 89 | "Planning makes no network call by design; no test pins that" (Local) | none (the README says so itself) | untested |
+| 89 | "Planning makes no network call by design; no test pins that" (Local) | none (the README says so itself); Hand check 2026-12-26 at f58f5b1 (not a test): LocalTarget locate and observe read an in-memory map; no network type is used on that path | untested |
 | 90 | `cargo run --features local --example local_staging` "asks whether certificates would work here, against staging only" (Local) | `src/local_target.rs::the_reachability_check_answers_from_one_issuance_and_leaves_the_store_empty` (fake CA, library only); weak: the example is not run and "staging only" is not asserted | weak |
 | 91 | `webhostant::service` writes a systemd unit or shows a Windows service definition (Local) | `src/service.rs::a_systemd_unit_is_the_exact_text_we_mean`, `a_windows_service_is_single_quoted_and_needs_absolute_windows_paths`, `show_carries_the_digest_the_text_and_the_unverified_note` | tested |
 | 92 | `service` "never runs `systemctl`" (Local) | `src/service.rs::this_module_never_starts_a_program` (source scan for process APIs) | tested |
@@ -198,15 +198,15 @@ Counts per status, computed by counting the rows of the table above (rows 1 to 1
 
 | status | rows |
 |---|---|
-| tested | 118 |
+| tested | 119 |
 | weak | 31 |
-| untested | 17 |
+| untested | 16 |
 | needs-runner | 2 |
 | total | 168 |
 
 ## Untested and weak rows
 
-**untested** (17):
+**untested** (16):
 
 - 3: "only a `0.0.0` placeholder is there" on crates.io (Add it)
 - 20: "a container deploy is **unproven**" (intro, Cloudflare)
@@ -215,7 +215,6 @@ Counts per status, computed by counting the rows of the table above (rows 1 to 1
 - 38: a rollback does not undo "data in a store" (Cloudflare)
 - 41: a rollback does not undo "(unverified) a container's image or instances" (Cloudflare)
 - 44: "A container needs minutes before it answers" (Cloudflare)
-- 46: `cargo run --example deploy -- <flags>` and "its flags are described at the top of `examples/deploy.rs`" (C...
 - 67: `cargo run --example render_deploy` "makes and deletes one throwaway service" (Render)
 - 83: ending the program stops it, and "nothing else does" (Local)
 - 87: `FILES` should be absolute; "what a relative one resolves against is WebServAnt's" (Local)

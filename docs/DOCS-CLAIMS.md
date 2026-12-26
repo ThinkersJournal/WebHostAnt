@@ -107,7 +107,7 @@ Every behavioural claim in nine design and reference docs under `docs/` (CONSUME
 | 85 | need 1 / 10: https only and loopback or metadata addresses refused by the health probe | `src/probe.rs::the_default_refuses_plain_http`, `a_plain_http_url_is_refused_without_a_request` (also `ftp://`), `the_default_refuses_a_loopback_address_that_would_answer`, `the_cloud_metadata_address_is_refused`; no test completes a TLS handshake through `HealthProbe` (README-CLAIMS #5) | weak |
 | 86 | need 5 / 12: the bearer token never appears in `Debug`, logs or errors | `src/cloudflare_domains.rs::http_rest_refuses_plain_http_and_private_addresses_by_default_and_hides_its_token` (`{e} {e:?} {rest:?}` lack the canary) | tested |
 | 87 | need 2: certificate verification off "exists only as a loudly named option ... refused by default in release builds of WebHostAnt (we will not use it)" | none: `grep -rniE "accept_invalid|danger|insecure|skip_verif" src` is empty (no such option is used), no test pins that | untested |
-| 88 | need 11: "Caller sets `User-Agent`" | none: `grep -rni "user-agent" src` is empty, so WebHostAnt sets none | untested |
+| 88 | need 11: "Caller sets `User-Agent`" | none: `grep -rni "user-agent" src` is empty, so WebHostAnt sets none; Hand check 2026-12-26 at f58f5b1 (not a test): grep -i user-agent in src finds nothing; grep -i authorization finds src/cloudflare_domains.rs | untested |
 | | **REAL-TARGET-TESTS.md** | | |
 | 89 | with `WEBHOSTANT_REAL_TARGET` not `1`, the real test is not a real run (any value but `1`, even with credentials present) | `tests/real_cloudflare.rs::without_the_flag_nothing_is_a_real_run` | tested |
 | 90 | ... the test "prints one fixed line and returns" | the `println!` is in `real_cloudflare_create_setting_secret_delete_restore_and_cleanup` (line 229); weak: `without_the_flag_nothing_is_a_real_run` tests `real_env` only, not what is printed or that the test returns early | weak |
@@ -117,8 +117,8 @@ Every behavioural claim in nine design and reference docs under `docs/` (CONSUME
 | 94 | every Worker made is deleted "by a guard that also runs on a panic" | none: `impl Drop for Throwaway` exists (`tests/real_cloudflare.rs` line 175); no test panics with a Worker live | needs-runner |
 | 95 | the account's Workers are counted and fingerprinted first and again at the end; "a leftover Worker fails the run" | the final `assert_eq!(before, after, ...)` in `real_cloudflare_create_setting_secret_delete_restore_and_cleanup` (line 355) needs the account; the fingerprint helper is tested by row 96 | needs-runner |
 | 96 | the Workers list is read across pages; a list failure is not an empty list (so the fingerprint is not silently empty) | `tests/real_cloudflare.rs::the_workers_list_is_read_across_pages_and_a_failure_is_not_an_empty_list` (count, order-independence, a different set differs, a refusing `Rest` is `Err`) | tested |
-| 97 | "the test fails by saying so if it [the account] has none [no workers.dev subdomain]" | none: the message is in `workers_dev_subdomain` (line 129), no unit test feeds it an answer without a subdomain | untested |
-| 98 | "Nothing prints a token, a secret value, a Worker name or the account id" | none: the `println!`s that were read print counts and the fingerprint (lines 240, 354); no test captures output | untested |
+| 97 | "the test fails by saying so if it [the account] has none [no workers.dev subdomain]" | `tests/real_cloudflare.rs::an_account_with_no_workers_dev_subdomain_fails_by_saying_so` (a fake `Rest`; the clean case returns the subdomain) (hand-broken: kb17) | tested |
+| 98 | "Nothing prints a token, a secret value, a Worker name or the account id" | none: the `println!`s that were read print counts and the fingerprint (lines 240, 354); no test captures output; Hand check 2026-12-26 at f58f5b1 (not a test): the println! calls in tests/real_cloudflare.rs print counts, a fingerprint and fixed text only | untested |
 | 99 | the run creates a throwaway Worker, sets a setting and a secret (a dummy value), deletes the secret, makes a later change and rolls it back, then rolls back a first deploy on a second Worker | `tests/real_cloudflare.rs::real_cloudflare_create_setting_secret_delete_restore_and_cleanup` (real account only, `WEBHOSTANT_REAL_TARGET=1`) | needs-runner |
 | 100 | the runner needs `wrangler` 4.141.0 and no Docker | `.github/workflows/real-cloudflare.yml` step "Tools are on PATH" throws unless `wrangler --version` matches `4\.141\.0` (read); not a test | needs-runner |
 | 101 | the workflow is `workflow_dispatch` only, main ref only, environment `real-cloudflare`, secret `CLOUDFLARE_API_TOKEN` and variable `CLOUDFLARE_ACCOUNT_ID` by name, never `pull_request` | `tests/repo_claims.rs::the_real_account_workflow_runs_only_on_manual_dispatch_on_main_in_its_environment` (hand-broken: kb16b) | tested |
@@ -157,9 +157,9 @@ Counted by `grep` over the table rows above (rows 1 to 128; the nine section-hea
 
 | status | rows |
 |---|---|
-| tested | 79 |
+| tested | 80 |
 | weak | 20 |
-| untested | 25 |
+| untested | 24 |
 | needs-runner | 4 |
 | total | 128 |
 
