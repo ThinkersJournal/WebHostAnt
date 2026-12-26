@@ -464,3 +464,34 @@ fn the_workers_list_is_read_across_pages_and_a_failure_is_not_an_empty_list() {
     assert!(worker_fingerprint(&Refuses, "acct").is_err());
     assert!(parse_scripts_page(r#"{"success":false,"result":[]}"#).is_err());
 }
+
+#[test]
+fn an_account_with_no_workers_dev_subdomain_fails_by_saying_so() {
+    use webhostant::cloudflare_domains::RestAnswer;
+    struct Answers(&'static str);
+    impl Rest for Answers {
+        fn send(&self, _: &RestCall) -> Result<RestAnswer, webhostant::Error> {
+            Ok(RestAnswer {
+                status: 200,
+                body: self.0.to_string(),
+            })
+        }
+    }
+    // The control: an account with a subdomain gives it back.
+    assert_eq!(
+        workers_dev_subdomain(
+            &Answers(r#"{"success":true,"result":{"subdomain":"mine"}}"#),
+            "acct"
+        )
+        .unwrap(),
+        "mine"
+    );
+    for none in [
+        r#"{"success":true,"result":{}}"#,
+        r#"{"success":true,"result":{"subdomain":""}}"#,
+        r#"{"success":true,"result":null}"#,
+    ] {
+        let said = workers_dev_subdomain(&Answers(none), "acct").unwrap_err();
+        assert!(said.contains("no workers.dev subdomain"), "{said}");
+    }
+}

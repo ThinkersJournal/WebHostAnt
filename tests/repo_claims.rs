@@ -126,3 +126,33 @@ fn the_docs_rs_build_turns_every_feature_on() {
         "docs.rs must build with all-features = true"
     );
 }
+
+#[test]
+fn every_flag_the_deploy_example_takes_is_described_at_the_top_of_the_file() {
+    let source = read("examples/deploy.rs");
+    let header: String = source
+        .lines()
+        .filter(|l| l.starts_with("//!"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let flags: Vec<&str> = source
+        .lines()
+        .filter_map(|l| {
+            l.trim()
+                .strip_prefix('"')?
+                .split_once("\" =>")
+                .map(|(flag, _)| flag)
+        })
+        .filter(|f| f.starts_with("--"))
+        .collect();
+    assert!(
+        flags.len() >= 12,
+        "the example takes at least twelve flags, found {flags:?}"
+    );
+    for flag in flags {
+        assert!(
+            header.contains(flag),
+            "examples/deploy.rs takes `{flag}` but its header does not describe it"
+        );
+    }
+}
