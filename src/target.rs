@@ -323,6 +323,12 @@ mod survivor_tests {
     }
 
     #[test]
+    fn the_default_finish_apply_does_nothing_and_succeeds() {
+        // `Target::finish_apply`: "The default does nothing." A default that failed would fail every apply of a target that does not override it.
+        assert_eq!(Minimal.finish_apply("a"), Ok(()));
+    }
+
+    #[test]
     fn the_default_tls_status_refuses() {
         assert!(matches!(
             Minimal.tls_status("a"),
