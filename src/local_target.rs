@@ -647,10 +647,14 @@ mod tests {
         let config = Config::from([(FILES.to_string(), gone.display().to_string())]);
         let app = AppManifest::new(ID).setting(FILES);
         let plan = host.plan(&app, &config).unwrap();
-        assert!(host
-            .apply_approved(&plan, &plan.digest(), &MapSecrets::new())
-            .is_err());
-        assert!(host.target().address(ID).is_none(), "nothing is left serving");
+        assert!(
+            host.apply_approved(&plan, &plan.digest(), &MapSecrets::new())
+                .is_err()
+        );
+        assert!(
+            host.target().address(ID).is_none(),
+            "nothing is left serving"
+        );
         // Either the rollback removed the app, or what is left reads back unhealthy.
         match host.target().observe(ID) {
             Ok(seen) => assert!(!seen.healthy),

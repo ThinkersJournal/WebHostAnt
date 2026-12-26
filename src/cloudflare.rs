@@ -1471,10 +1471,7 @@ mod tests {
         let state = host.target().runner.0.borrow();
         // The control: the put reached the fake, with the secret's name in its arguments.
         assert!(
-            state
-                .seen
-                .iter()
-                .any(|args| args.iter().any(|a| a == NAME)),
+            state.seen.iter().any(|args| args.iter().any(|a| a == NAME)),
             "{:?}",
             state.seen
         );
