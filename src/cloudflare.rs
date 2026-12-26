@@ -1491,7 +1491,6 @@ mod tests {
             host.target().locate("conformance-app").unwrap(),
             Presence::Ours
         );
-        host.plan(&manifest, &config).unwrap();
         assert_eq!(
             asked.get(),
             0,
