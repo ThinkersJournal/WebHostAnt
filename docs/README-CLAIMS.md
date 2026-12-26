@@ -156,7 +156,7 @@ Key. Test names are `file::test_fn`. "README doctest Ln" is the code block that 
 | 134 | `tls_status`: `Err` when you cannot reach the host; never an empty status made up | `src/conformance.rs::an_empty_tls_status_instead_of_an_error_is_caught` | tested |
 | 135 | `diagnostics`: the suite searches it for the secret value | `src/conformance.rs::a_secret_in_the_log_is_caught`, `a_failure_never_contains_the_canary` | tested |
 | 136 | `diagnostics`: the suite compares it to see that a refused apply changed nothing | `src/conformance.rs::overwriting_an_app_that_is_not_ours_is_caught` (check "a refusal changes nothing") | tested |
-| 137 | "an adapter that logs nothing weakens both checks" (diagnostics) | none | untested |
+| 137 | "an adapter that logs nothing weakens both checks" (diagnostics) | `src/conformance.rs::tests::an_adapter_that_logs_nothing_hides_a_secret_leak_from_the_suite` (hand-broken: kb18) | tested |
 | 138 | `healthy`: after the suite's apply, `observe` must report `true` | `src/host.rs::an_app_that_reads_back_unhealthy_fails_the_apply` shows the apply fails; weak: no test shows the suite itself reports a failure for it | weak |
 | 139 | the host library calls `locate` before it plans, applies, or reads TLS status, and refuses a foreign app itself | `src/conformance.rs::overwriting_an_app_that_is_not_ours_is_caught`; `src/host.rs::the_library_answers_an_absent_or_foreign_app_before_asking_the_target_for_tls` | tested |
 | 140 | the same before it rolls back (foreign app, rollback) | `src/host.rs::untested_row_tests::a_rollback_onto_a_host_that_now_holds_something_else_restores_nothing` (hand-broken: kb14) | tested |
@@ -169,7 +169,7 @@ Key. Test names are `file::test_fn`. "README doctest Ln" is the code block that 
 | 146 | "`Observed::default()` is the empty one" | `src/target.rs::the_default_snapshot_of_an_absent_app_is_empty_and_has_no_handle` compares to it; weak: nothing asserts every field is empty | weak |
 | 147 | "Return `Error::Target` for your own failures"; `Error::NotOurs` from `snapshot`, `Error::Unsupported` from a refusal | README doctest L360 (constructs them); `src/cloudflare.rs::a_failed_secret_put_does_not_echo_the_value` | tested |
 | | **The scenarios** | | |
-| 148 | "`build` is called many times; return a new, independent target each time" | none | untested |
+| 148 | "`build` is called many times; return a new, independent target each time" | `src/conformance.rs::tests::the_suite_builds_a_fresh_target_for_every_check_and_many_times` (the count of builds; independence of each target is the adapter's) (hand-broken: kb18) | tested |
 | 149 | the suite's app id is `conformance-app` | `src/cloudflare.rs` tests call `observe("conformance-app")` on fakes; weak: the literal is duplicated, so changing the suite's id would break only some of them | weak |
 | 150 | the suite's plan is create, set `BASE_URL`, set secret `API_TOKEN` (one `apply_step` each) | `src/conformance.rs::debug_of_a_profile_shows_the_setting_and_whether_there_is_a_secret_but_not_its_name`, `a_correct_target_passes_every_check` (fails on the third call, index 2) | tested |
 | 151 | one check also binds the domain `app.example.org` | `src/conformance.rs::a_bind_that_binds_nothing_is_caught` | tested |
@@ -184,7 +184,7 @@ Key. Test names are `file::test_fn`. "README doctest Ln" is the code block that 
 | 159 | `conformance::run(make)` takes `impl Fn(Scenario) -> T` and returns `Vec<conformance::Failure>`; synchronous | README doctest L266 (`no_run`: compile); `src/conformance.rs::a_correct_target_passes_every_check` | tested |
 | 160 | `conformance::run` "needs no feature" | none: CI builds and tests only with `--all-features`, so a feature gate added to the module would not be caught | weak |
 | 161 | `Failure { check: &'static str, detail: String }`; `check` names the rule, `detail` says what was seen | `src/conformance.rs::a_silent_noop_is_caught`, `a_host_that_loses_state_after_the_read_back_fails_the_re_plans` (assert on `check` and detail text) | tested |
-| 162 | "One broken method can fail several checks" | none | untested |
+| 162 | "One broken method can fail several checks" | `src/conformance.rs::tests::one_broken_method_can_fail_several_checks` (hand-broken: kb18) | tested |
 | 163 | "A pass is an empty list and prints nothing" | `src/conformance.rs::a_correct_target_passes_every_check` (empty list); weak: "prints nothing" is not asserted | weak |
 | 164 | checks for `Restore`, `ReadTls`, `BindDomain`, `DeployCode` run in full only on `Yes`; otherwise the suite checks, at most, that the operation is refused | `src/cloudflare.rs::the_conformance_suite_passes_against_the_fake_wrangler` (BindDomain `No`); weak: no test shows a `Yes` skipping the full check or a `No` being refused wrongly | weak |
 | 165 | `conformance::run_with(&profile, make)` for a host that takes certain names or holds no secrets | `src/conformance.rs::a_target_without_secrets_passes_with_its_own_profile`, `the_value_in_the_profile_is_the_one_read_back`, `faults_are_still_caught_under_a_secretless_profile` | tested |
@@ -198,15 +198,15 @@ Counts per status, computed by counting the rows of the table above (rows 1 to 1
 
 | status | rows |
 |---|---|
-| tested | 119 |
+| tested | 122 |
 | weak | 31 |
-| untested | 16 |
+| untested | 13 |
 | needs-runner | 2 |
 | total | 168 |
 
 ## Untested and weak rows
 
-**untested** (16):
+**untested** (13):
 
 - 3: "only a `0.0.0` placeholder is there" on crates.io (Add it)
 - 20: "a container deploy is **unproven**" (intro, Cloudflare)
@@ -221,9 +221,6 @@ Counts per status, computed by counting the rows of the table above (rows 1 to 1
 - 88: "Do not call it from inside an async runtime" (Local)
 - 89: "Planning makes no network call by design; no test pins that" (Local)
 - 119: `observe` reads from the host itself, "without your own marker"
-- 137: "an adapter that logs nothing weakens both checks" (diagnostics)
-- 148: "`build` is called many times; return a new, independent target each time"
-- 162: "One broken method can fail several checks"
 
 **weak** (31):
 

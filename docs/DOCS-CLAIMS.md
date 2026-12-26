@@ -22,7 +22,7 @@ Every behavioural claim in nine design and reference docs under `docs/` (CONSUME
 | 7 | domain/TLS status reports names bound, certificate not-after date, issuer, last renewal result (2) | Local: `src/local.rs::the_served_certificate_gives_the_expiry_and_issuer_and_a_manager_gives_names_and_renewal`; Cloudflare: `src/cloudflare_domains.rs::the_soonest_expiry_of_the_active_covering_packs_is_reported`, `a_pending_pack_claims_no_expiry_and_a_timed_out_one_is_a_failed_renewal`; Render reports names only (row 61) | tested |
 | 8 | rollback "switch[es] to the retained previous artifact and configuration, then read health" (2) | README-CLAIMS #36, #37 for the switch and read-back; weak/untested for health: `Host::check_restored` compares presence, settings, secret names and code version only (`src/host.rs` lines 625-668), and no test asserts health after a rollback | weak |
 | 9 | rollback "states **before apply** whether data can follow" (2) | see rows 21-26 (DATA-AFTER-ROLLBACK) | tested |
-| 10 | "Errors say what the person should do next" (2) | none: `src/error.rs` has no tests; tests only assert `contains(..)` on single phrases (for example `src/cloudflare.rs::a_failed_rollback_is_an_error_and_says_so`) | untested |
+| 10 | "Errors say what the person should do next" (2) | `src/error.rs::tests::every_error_that_is_ours_says_what_to_do_next` (every variant but `Error::Target`, which relays the target's own text) (hand-broken: kb18) | tested |
 | 11 | "an operation an adapter does not support returns a named error, never a partial success" (2) | README-CLAIMS #14, #115: `src/cloudflare.rs::an_untrusted_adapter_refuses_to_plan`; `src/conformance.rs::claiming_support_it_lacks_is_caught` (check "an unsupported operation is an error") | tested |
 | 12 | rule 1: no secret value in a plan or a log (3.1) | README-CLAIMS #8, #135: `src/conformance.rs::a_secret_in_the_log_is_caught`, `a_failure_never_contains_the_canary`; `src/cloudflare.rs::a_failed_secret_put_does_not_echo_the_value`; `src/render_target.rs::a_secret_is_listed_by_name_only_and_its_value_is_in_no_read_log_or_error` | tested |
 | 13 | rule 1: no secret value on a command line (3.1) | `src/cloudflare.rs::a_secret_value_is_never_in_an_argument_of_a_wrangler_call` (hand-broken: kb15) | tested |
@@ -157,9 +157,9 @@ Counted by `grep` over the table rows above (rows 1 to 128; the nine section-hea
 
 | status | rows |
 |---|---|
-| tested | 80 |
+| tested | 81 |
 | weak | 20 |
-| untested | 24 |
+| untested | 23 |
 | needs-runner | 4 |
 | total | 128 |
 
