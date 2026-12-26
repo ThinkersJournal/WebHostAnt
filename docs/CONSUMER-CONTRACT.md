@@ -59,12 +59,12 @@ Every operation is `plan` (inert data) then `apply`, then a **read-back**:
 ## 2a. Secrets are pushed (ruled 2026-10-28)
 
 CireSnave: *"Secrets should be pushed."* At deploy, WebHostAnt takes secret names and values from SecretAnt and writes them into the host's own store; where
-SecretAnt is not available, the **fallback is manual paste** into the host, with WebHostAnt listing only the names needed. Read-back confirms a name exists, never the value.
+SecretAnt is not available, the **fallback is manual paste** into the host, with WebHostAnt listing only the names needed (**planned, not built: ROADMAP P1.** Today a plan lists the secret names and the consumer supplies the values through any `Secrets` source, such as `EnvSecrets` or `MapSecrets`). Read-back confirms a name exists, never the value.
 
 ## 3. Rules WebHostAnt enforces on every consumer
 
-1. No secret value on a command line, in a file WebHostAnt writes, in a log, in an audit event or in a plan. Tests use a canary and assert booleans.
-2. Nothing is believed "not installed" unless a control URL known to answer is reachable from the same machine in the same run.
+1. No secret value on a command line, in a file WebHostAnt writes, in a log or in a plan. Tests use a canary and assert booleans. (WebHostAnt emits no audit events today; the rule extends to them when ROADMAP P2 builds them.)
+2. Nothing is believed "not installed" unless a control URL known to answer is reachable from the same machine in the same run (**planned, not built: ROADMAP P3.** Built today: a host that cannot be reached is an `Err`, never `Absent`).
 3. A site that is not the consumer's app is never overwritten.
 4. A server-side probe refuses private, loopback and link-local addresses unless the operator opts in.
 5. No telemetry, no accounts, no stored credentials; a credential lives in memory for one run.
@@ -72,8 +72,9 @@ SecretAnt is not available, the **fallback is manual paste** into the host, with
 ## 4. The seam, concretely
 
 The consumer depends on the `webhostant` crate through a small public surface: `AppManifest`, `Host`, `Plan`, `Applied`, `ReadBack`, and a
-`Target`/`Edge` trait pair for adapters. Adapters live **in this crate** (per the 2026-10-28 ruling), behind cargo features, so a consumer pays only for
-the targets it enables. No consumer code is linked into WebHostAnt; no WebHostAnt type names a consumer.
+`Target` trait for adapters (an `Edge` trait is planned, ROADMAP P4). Adapters live **in this crate** (per the 2026-10-28 ruling). Of them, only the local
+adapter, the SecretAnt source and the ConfigurAnt source are behind cargo features (`local`, `secretant`, `configurant`); the Cloudflare and Render adapters and
+the domains path are always compiled. No consumer code is linked into WebHostAnt; no WebHostAnt type names a consumer.
 
 ## 5. What stays the consumer's
 

@@ -1002,4 +1002,87 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn one_broken_method_can_fail_several_checks() {
+        let several = [
+            Fault::SilentNoop,
+            Fault::ForgetsProgress,
+            Fault::ForgetsAfterReadBack,
+            Fault::RestoreDoesNothing,
+            Fault::OverwritesForeign,
+        ]
+        .into_iter()
+        .map(|f| {
+            let mut c = checks(f);
+            c.sort_unstable();
+            c.dedup();
+            c.len()
+        })
+        .max()
+        .unwrap();
+        assert!(
+            several >= 2,
+            "no single fault failed two different checks (most: {several})"
+        );
+    }
+
+    #[test]
+    fn the_suite_builds_a_fresh_target_for_every_check_and_many_times() {
+        let calls = std::cell::Cell::new(0usize);
+        let make = |s| {
+            calls.set(calls.get() + 1);
+            build(Fault::None)(s)
+        };
+        assert_eq!(run(make), vec![]);
+        // There are fifteen checks and each builds at least one target of its own.
+        assert!(calls.get() >= 15, "only {} targets were built", calls.get());
+    }
+
+    /// A fake whose log is always empty, as an adapter that logs nothing would be.
+    struct Silent(FakeTarget);
+
+    impl Target for Silent {
+        fn name(&self) -> &str {
+            self.0.name()
+        }
+        fn supports(&self, op: crate::Op) -> crate::Support {
+            self.0.supports(op)
+        }
+        fn locate(&self, id: &str) -> Result<crate::Presence, Error> {
+            self.0.locate(id)
+        }
+        fn observe(&self, id: &str) -> Result<crate::Observed, Error> {
+            self.0.observe(id)
+        }
+        fn apply_step(
+            &mut self,
+            id: &str,
+            step: &crate::Step,
+            secret: Option<&crate::SecretValue>,
+        ) -> Result<(), Error> {
+            self.0.apply_step(id, step, secret)
+        }
+        fn tls_status(&self, id: &str) -> Result<crate::TlsStatus, Error> {
+            self.0.tls_status(id)
+        }
+        fn restore(&mut self, id: &str, snapshot: &crate::Snapshot) -> Result<(), Error> {
+            self.0.restore(id, snapshot)
+        }
+        fn diagnostics(&self) -> String {
+            String::new()
+        }
+    }
+
+    #[test]
+    fn an_adapter_that_logs_nothing_hides_a_secret_leak_from_the_suite() {
+        // The control: a leaking target that does log is caught.
+        assert!(checks(Fault::LeaksSecret).contains(&"no secret leaks"));
+        // The same leak behind an empty log is not: the suite can only search what the target says it logged.
+        let silent = run(|s| Silent(build(Fault::LeaksSecret)(s)));
+        assert!(
+            !silent.iter().any(|f| f.check == "no secret leaks"),
+            "{silent:?}"
+        );
+    }
 }

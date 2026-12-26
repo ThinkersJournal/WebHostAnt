@@ -107,7 +107,7 @@ A hostile site can claim to be ours, and an installer that then signs in to "rec
 From INSTALLER-DESIGN 3.3 (read), changed where 4.1 requires: **host says nothing deployed under that name and the data store is empty** means clean install; **host says ours** (and, once
 authenticated, the app's answer agrees) means reconfigure or upgrade and **never** a clean-install or wipe tool; a deployment that is not ours means stop; ours but
 `needs-install` means finish; unreachable means say which of network, TLS or DNS failed. Its rule about control hosts carries over: **"nothing there" is believed only if a
-control URL known to answer is reachable from the same machine in the same run.** Without that, a laptop on a school network that blocks outbound traffic would report "not installed"
+control URL known to answer is reachable from the same machine in the same run.** (Planned, not built: ROADMAP P3.) Without that, a laptop on a school network that blocks outbound traffic would report "not installed"
 and then try a clean install over a live site.
 
 ## 5. Local hosting and automatic TLS
@@ -143,7 +143,7 @@ single binary.** Reasons: certificate handling is where subtle mistakes cost the
 shifts that to a tool used by many people. Before any code: read each candidate's licence, release history, open security advisories and (for crates) check them on crates.io, then record the result next to this note. Nothing in this paragraph was verified.
 
 The trait needs only: `ensure_certificate(names, challenge)`, `status()` (not-after date, issuer, last renewal result), `renew_now()`, and an event
-stream for AuditAnt. The adapter's capability rows (section 8) say which challenge types each provider supports.
+stream for AuditAnt (planned, not built: ROADMAP P4; built today: `Target::tls_status`). The adapter's capability rows (section 8) say which challenge types each provider supports.
 
 ### 5.4 What a school can realistically do
 
@@ -175,7 +175,7 @@ edit a file with review and a `.bak`, and secret sources (`source = "<name>:<ref
 | Settings the **app** has, which a host must receive | Humboldt's `APP_BASE_URL`, `WEBAUTHN_*`, feature flags | The app's `configurant.toml`; WebHostAnt only **projects** them (6.3) |
 | Secrets | host API tokens, ACME account key, DNS token, database URL, `TOTP_ENCRYPTION_KEY` | SecretAnt, delivered through a ConfigurAnt secret source or the environment (section 7). Never in the plan file |
 
-WebHostAnt registers as a ConfigurAnt **module** (`provider = "webhostant"`): `list_choices` answers "which targets satisfy these needs", `validate`
+WebHostAnt registers as a ConfigurAnt **module** (planned, not built: ROADMAP P8; built today: a schema fragment, `project_settings` and `secret_sources`) (`provider = "webhostant"`): `list_choices` answers "which targets satisfy these needs", `validate`
 checks a hostname or target id, and `on_change` returns a `Plan` (switch target, change name, renew). That reuses the pattern ConfigurAnt already
 uses for PersistAnt (DESIGN item 12, read) and keeps the front end the only thing that executes.
 
@@ -227,10 +227,10 @@ a school's first install.
 
 ### 7.3 Rules
 
-- A secret never appears in a plan file, a log line, an audit event, a command line or a process listing. Tests use a canary value and assert booleans, never printing the canary (the technique in ConfigurAnt's SECRET-SOURCES S1 to S10, read).
+- A secret never appears in a plan file, a log line, an audit event (none is emitted today: ROADMAP P2), a command line or a process listing. Tests use a canary value and assert booleans, never printing the canary (the technique in ConfigurAnt's SECRET-SOURCES S1 to S10, read).
 - Pushing uses the same dry run: the plan lists secret **names** and target stores, never values.
 - After a push, read back **that the name exists** (and, where the host allows, a fingerprint), never the value.
-- A rotated secret is pushed, the app restarted, health read back, and only then is the old one revoked.
+- A rotated secret is pushed, the app restarted, health read back, and only then is the old one revoked (planned, not built: ROADMAP P7; today `Step` has `SetSecret` and `DeleteSecret` only).
 - Each target adapter lists in the capability matrix whether it can set, list names, and delete a secret.
 
 ### 7.4 What else we need from the other ants (all UNVERIFIED about their state)
@@ -249,7 +249,7 @@ a school's first install.
 
 ### 8.1 Operations
 
-An adapter is a provider in CapAnt's sense (data, with a separate prober). Operation ids are open strings. The first set:
+An adapter is a provider in CapAnt's sense (data, with a separate prober). Operation ids are open strings in this design; **built today, `Op` is a closed enum** (`Create`, `SetSetting`, `SetSecret`, `DeleteSecret`, `Restore`, `ReadTls`, `BindDomain`, `DeployCode`) and the ids below are the design's, not the code's. The first set:
 
 `detect.list`, `detect.config` (authenticated retrieval), `plan`, `deploy.image`, `deploy.binary`, `env.set`, `secret.set`, `secret.list_names`, `secret.delete`,
 `domain.bind`, `tls.auto`, `tls.status`, `health.read`, `logs.read`, `rollback.previous`, `remove`.
@@ -280,7 +280,7 @@ negative control each (a test that must fail when the behaviour is removed):
 1. **Plan is inert:** after `plan`, the fake target's recorded state is unchanged.
 2. **Read-back is real:** an `apply` that silently did nothing is detected (a mutant adapter returning success without acting fails the suite).
 3. **Idempotent:** applying the same plan twice changes nothing the second time.
-4. **No secret leaks:** the canary secret is absent from the plan, logs, errors, audit events and argv.
+4. **No secret leaks:** the canary secret is absent from the plan, logs, errors, audit events (none is emitted today) and argv.
 5. **Detect has a control:** probing an unreachable host is never reported as "not installed" without a reachable control.
 6. **Not-ours is refused:** a target holding another app is never overwritten.
 7. **Rollback restores** the previous artifact and configuration and verifies health.
@@ -295,7 +295,7 @@ which does not exist (**UNVERIFIED**) and is a decision (section 15).
 ### 9.1 Upgrade (generalized from INSTALLER-DESIGN 6.1, read)
 
 Probe installed `version` and schema, refuse a downgrade, back up and read the backup back, show the migrations that will run and any marked
-irreversible, deploy the new artifact, wait for health and for the authenticated configuration answer to report the new version, read back, keep the backup.
+irreversible, deploy the new artifact, wait for health and for the authenticated configuration answer to report the new version, read back, keep the backup (planned, not built: ROADMAP P9).
 
 ### 9.2 Rollback, and its honest limit
 
@@ -304,8 +304,8 @@ irreversible, deploy the new artifact, wait for health and for the authenticated
 - **Data** does not. Humboldt's migrations are forward-only and older code refuses a newer schema (read). So rollback after a migration committed is
   only possible to a version that accepts the current schema, or by **restoring the backup taken just before**. The plan must say which, before apply.
 - On one machine, deploy the new version beside the old and switch the front door only after the new one is healthy; if health fails, do not
-  switch. This avoids most rollbacks.
-- TLS: a failed renewal never removes the current certificate; a changed name does not delete the old one until the new one is verified.
+  switch. This avoids most rollbacks (planned, not built: ROADMAP P9).
+- TLS: a failed renewal never removes the current certificate; a changed name does not delete the old one until the new one is verified (the first half is built and tested; the second is planned, ROADMAP P9).
 
 ## 10. Threat model
 
@@ -314,7 +314,7 @@ irreversible, deploy the new artifact, wait for health and for the authenticated
 | **Hostile network** | A school network that strips or intercepts TLS; spoofed DNS during the probe | `https` only; verify the certificate chain and name; no redirect to another host; the control-host rule (4.3); never send a credential to a URL the host API did not confirm (4.2) |
 | **Hostile site pretending to be ours** | Answers the installer's requests as if it were the app | Presence comes from the host's API, not from the site (4.2); the app is asked only for authenticated retrieval, at a URL the host API confirmed |
 | **Server-side request forgery** | A web UI that probes a person-supplied URL | Refuse private, loopback and link-local targets by default; pin the resolved address |
-| **Stolen deploy credential** | A leaked Cloudflare token or a DNS token | Use least-privilege tokens and say which rights are needed; credentials are read for one run and not stored (INSTALLER-DESIGN section 4, read); an audit event per use; rotation steps in the docs; DNS tokens limited to one zone where the provider allows |
+| **Stolen deploy credential** | A leaked Cloudflare token or a DNS token | Use least-privilege tokens and say which rights are needed; credentials are read for one run and not stored (INSTALLER-DESIGN section 4, read); an audit event per use (planned, ROADMAP P2); rotation steps in the docs (planned, ROADMAP P7); DNS tokens limited to one zone where the provider allows |
 | **Tampered artifact** | A modified installer binary or image | Published checksums at minimum; a pinned image **digest**, never a tag; build in CI; signing is a money decision shared with the installer (INSTALLER-DESIGN 7.2, read); verify before run. Signature scheme choice **UNVERIFIED** |
 | **Tampered plan** | A plan file edited between review and apply | The plan carries a hash; `apply` re-checks it and re-reads the target state |
 | **Certificate misissuance or loss** | Wrong name issued; rate-limit lockout; ACME account key stolen | Staging first; issue only for names the person confirmed; account key held in SecretAnt (or a 0600 file before it); alert on any issuance we did not start; renewal failure alerts at a threshold well before expiry; CAA records recommended (**UNVERIFIED** details) |
