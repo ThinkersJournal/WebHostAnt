@@ -49,7 +49,7 @@ Key. Test names are `file::test_fn`. "README doctest Ln" is the code block that 
 | 35 | a loaded point whose app did not exist "does nothing until you call `allow_delete`" (Keeping a rollback point) | `tests/rollback_point.rs::a_kept_point_that_would_delete_the_app_needs_consent` | tested |
 | 36 | `host.rollback(&point)` undoes the apply: settings and secret names go back to the snapshot (Cloudflare) | `src/cloudflare.rs::rolling_back_returns_settings_and_secret_names_to_the_snapshot`; `tests/rollback_point.rs::a_kept_point_rolls_back_from_a_new_host` | tested |
 | 37 | `Host::rollback` "answers `Rollback::Restored` only after reading the host back" (Cloudflare) | `src/conformance.rs::a_restore_that_does_nothing_reads_back_as_unknown`, `a_restore_that_does_nothing_is_caught`; `src/cloudflare.rs::rolling_back_returns_settings_and_secret_names_to_the_snapshot` | tested |
-| 38 | a rollback does not undo "data in a store" (Cloudflare) | none | untested |
+| 38 | a rollback does not undo "data in a store" (Cloudflare) | none;  Hand check 2026-12-26 at 9ae7bbf (not a test): `Snapshot` (src/target.rs) holds `existed`, `observed` (settings, secret names) and an adapter handle, with no data field, so a restore has nothing of a data store to put back; control: the same struct does hold the settings and secret names it claims | untested |
 | 39 | a rollback does not undo "a secret's old value" (Cloudflare) | `src/host.rs::a_secret_deleted_by_the_apply_cannot_be_put_back_so_the_rollback_says_unknown` | tested |
 | 40 | a rollback does not undo "domain bindings" (Cloudflare) | `src/host.rs::the_rollback_read_back_does_not_compare_domains` | tested |
 | 41 | a rollback does not undo "(unverified) a container's image or instances" (Cloudflare) | none | untested |

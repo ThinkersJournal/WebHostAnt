@@ -18,7 +18,7 @@ Every behavioural claim in nine design and reference docs under `docs/` (CONSUME
 | 3 | "plan (inert data)": a plan changes nothing (2) | README-CLAIMS #7: `src/conformance.rs::acting_during_plan_is_caught` | tested |
 | 4 | an apply result says "what was actually found afterward (never 'exit code 0')" (2) | README-CLAIMS #9: `src/host.rs::a_delete_the_host_ignores_is_a_read_back_mismatch`; `src/conformance.rs::a_silent_noop_is_caught` | tested |
 | 5 | "Idempotent: the same plan applied twice changes nothing the second time" (2) | `src/conformance.rs::a_host_that_loses_state_after_the_read_back_fails_the_re_plans` pins that a second *plan* is empty after an apply; weak: no test re-applies the same plan to a target that changes on the second apply (README-CLAIMS #123) | weak |
-| 6 | detect: "No unauthenticated probe of the app is made to decide presence"; presence is the host API's say (2, 1a) | none: `locate` is the host-API call and `HealthProbe` is used for health, but no test (and no spy on the probe) shows the probe is not used for presence | untested |
+| 6 | detect: "No unauthenticated probe of the app is made to decide presence"; presence is the host API's say (2, 1a) | `src/cloudflare.rs::tests::presence_is_read_from_cloudflare_never_from_the_health_probe` (Cloudflare adapter; hand-broken: kb19b) | tested |
 | 7 | domain/TLS status reports names bound, certificate not-after date, issuer, last renewal result (2) | Local: `src/local.rs::the_served_certificate_gives_the_expiry_and_issuer_and_a_manager_gives_names_and_renewal`; Cloudflare: `src/cloudflare_domains.rs::the_soonest_expiry_of_the_active_covering_packs_is_reported`, `a_pending_pack_claims_no_expiry_and_a_timed_out_one_is_a_failed_renewal`; Render reports names only (row 61) | tested |
 | 8 | rollback "switch[es] to the retained previous artifact and configuration, then read health" (2) | README-CLAIMS #36, #37 for the switch and read-back; weak/untested for health: `Host::check_restored` compares presence, settings, secret names and code version only (`src/host.rs` lines 625-668), and no test asserts health after a rollback | weak |
 | 9 | rollback "states **before apply** whether data can follow" (2) | see rows 21-26 (DATA-AFTER-ROLLBACK) | tested |
@@ -46,7 +46,7 @@ Every behavioural claim in nine design and reference docs under `docs/` (CONSUME
 | 30 | changing either input (policy, release flag) changes the digest (Conformance) | `src/host.rs::an_approved_plan_with_the_warning_edited_away_is_refused` changes the stored statement directly; weak: no test builds two plans from different policies or flags and compares digests (the chain policy -> statement is row 25, statement -> digest is row 29) | weak |
 | 31 | a forward-only-refuses plan that migrates never prints "follows" (Conformance) | `src/host.rs::a_refusing_migration_never_prints_follows` | tested |
 | 32 | `NeedsBackupRestore` "is information, not a block": an apply is still allowed (The statement) | `src/host.rs::untested_row_tests::a_plan_that_needs_a_backup_restore_is_information_and_still_applies` (hand-broken: kb14) | tested |
-| 33 | `Host::rollback` "is unchanged: it still touches code, settings and secret names only, and never data" (The statement) | none (README-CLAIMS #38) | untested |
+| 33 | `Host::rollback` "is unchanged: it still touches code, settings and secret names only, and never data" (The statement) | none (README-CLAIMS #38);  Hand check 2026-12-26 at 9ae7bbf (not a test): `Snapshot` (src/target.rs) holds `existed`, `observed` (settings, secret names) and an adapter handle, with no data field, so a restore has nothing of a data store to put back; control: the same struct does hold the settings and secret names it claims | untested |
 | | **DOMAINS-DESIGN.md** | | |
 | 34 | a bad host name (scheme, port, path, wildcard, IP literal, ...) is `Error::InvalidDomain` at `plan` (Proposed additions 1) | `src/manifest.rs::host_names_are_accepted_and_everything_else_is_not` (thirteen bad names); the host refusing it: the suite check in `src/conformance.rs` (domain check, `https://app.example.org/x` must be `InvalidDomain`) run by `a_correct_target_passes_every_check` | tested |
 | 35 | ... "before the target is touched" (1) | `src/host.rs::untested_row_tests::an_invalid_domain_is_refused_before_the_target_is_touched` (spy counts `locate`; hand-broken: kb14) | tested |
@@ -157,9 +157,9 @@ Counted by `grep` over the table rows above (rows 1 to 128; the nine section-hea
 
 | status | rows |
 |---|---|
-| tested | 81 |
+| tested | 82 |
 | weak | 20 |
-| untested | 23 |
+| untested | 22 |
 | needs-runner | 4 |
 | total | 128 |
 
