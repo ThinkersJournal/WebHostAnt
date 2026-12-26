@@ -1670,9 +1670,6 @@ mod untested_row_tests {
         assert!(!format!("{:?}", plan.steps()).contains("OTHER"), "{plan}");
         host.apply(&plan, &secrets()).unwrap();
         let seen = host.target().observe("claim-app").unwrap();
-        assert_eq!(
-            seen.settings.get("OTHER").map(String::as_str),
-            Some("kept")
-        );
+        assert_eq!(seen.settings.get("OTHER").map(String::as_str), Some("kept"));
     }
 }
