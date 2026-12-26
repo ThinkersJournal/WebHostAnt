@@ -98,8 +98,8 @@ Every behavioural claim in nine design and reference docs under `docs/` (CONSUME
 | 77 | `RollbackPoint::to_json` / `from_json` "keep a rollback point for a later process" (0.2) | README-CLAIMS #31 | tested |
 | 78 | 0.1/0.3/0.4: `project_settings` and `secret_sources` take ConfigurAnt's `Config`; `SecretAntSecrets::new` takes a closure over SecretAnt's `SecretValue` (public-API types) | README-CLAIMS #107, #113: README doctests L224, L243 (compile only); `src/configurant_source.rs::projected_settings_plan_and_apply_end_to_end` | tested |
 | 79 | `configurant_source::CONFIGURANT_FRAGMENT` is "a schema fragment naming WebHostAnt's own options" (0.1) | `src/configurant_source.rs::the_fragment_mounts_and_its_defaults_are_the_ones_the_code_uses` (mounts it, reads `webhost.health.path`, `webhost.wait.deadline_secs`, `webhost.wait.interval_secs` and the `webhost.render.plan` choices and compares each to the code's own default) | tested |
-| 80 | the versions the 0.5.x and 0.4.7 headings name (ConfigurAnt 0.15.0, SecretAnt 0.3.9, WebServAnt 0.7.0, httpant-client 0.10.10, tokio 1.55.0, rcgen 0.14.12 "tests only") are the ones in use | none: `Cargo.toml` lines 16-21 and 33-35 say exactly these (read, true at this ref); nothing keeps the doc in step | untested |
-| 81 | "0.4.2: the crate declares `rust-version = "1.95"`; an older compiler is refused with a clear message"; "docs.rs builds with every feature" | none: `Cargo.toml` has `rust-version = "1.95"` and `[package.metadata.docs.rs] all-features = true`; the refusal is cargo's, no test (README-CLAIMS #4, #56) | untested |
+| 80 | the versions the 0.5.x and 0.4.7 headings name (ConfigurAnt 0.15.0, SecretAnt 0.3.9, WebServAnt 0.7.0, httpant-client 0.10.10, tokio 1.55.0, rcgen 0.14.12 "tests only") are the ones in use | `tests/repo_claims.rs::the_readme_names_the_versions_of_secretant_and_configurant_that_cargo_toml_uses` covers the README; the doc headings are not read (hand-broken: kb16b) | weak |
+| 81 | "0.4.2: the crate declares `rust-version = "1.95"`; an older compiler is refused with a clear message"; "docs.rs builds with every feature" | `tests/repo_claims.rs::the_docs_rs_build_turns_every_feature_on` (docs.rs half); the rust-version refusal is cargo's: README-CLAIMS 4 (hand-broken: kb16b) | tested |
 | 82 | "a `Target` method added with a default body (such as `finish_apply`) does not break a custom `Target`" (Every release) | `src/target.rs::the_default_finish_apply_does_nothing_and_succeeds` (a `Minimal` target without the override); the `Target` doctest with `NotSend(Rc<())>` (README-CLAIMS #99) | tested |
 | | **HTTPS-CLIENT-NEEDS.md** (what WebHostAnt does with the HTTPAnt client) | | |
 | 83 | WebHostAnt uses `httpant-client` with https in `src/cloudflare_domains.rs` and `src/probe.rs`, depending on 0.7.10 (Status) | `Cargo.toml` line 16: `httpant-client = { version = "0.10.10", features = ["https"] }`, used in both files (`use httpant_client::Client`); no test; the **version in the doc (0.7.10) is stale** | untested |
@@ -112,7 +112,7 @@ Every behavioural claim in nine design and reference docs under `docs/` (CONSUME
 | 89 | with `WEBHOSTANT_REAL_TARGET` not `1`, the real test is not a real run (any value but `1`, even with credentials present) | `tests/real_cloudflare.rs::without_the_flag_nothing_is_a_real_run` | tested |
 | 90 | ... the test "prints one fixed line and returns" | the `println!` is in `real_cloudflare_create_setting_secret_delete_restore_and_cleanup` (line 229); weak: `without_the_flag_nothing_is_a_real_run` tests `real_env` only, not what is printed or that the test returns early | weak |
 | 91 | with the flag set, a missing or blank variable FAILS by name; it never skips | `tests/real_cloudflare.rs::with_the_flag_a_missing_variable_fails_by_name_and_never_skips` (names `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`; blank is missing) | tested |
-| 92 | the test is not `#[ignore]` and not behind a feature: "it always compiles" | none: true at this ref (`grep -n "ignore\|cfg(feature" tests/real_cloudflare.rs` shows only a doc comment mentioning `#[ignore]`); CI compiles it; no test pins it | untested |
+| 92 | the test is not `#[ignore]` and not behind a feature: "it always compiles" | `tests/repo_claims.rs::the_real_test_always_compiles_and_runs_it_is_not_ignored_or_behind_a_feature` (hand-broken: kb16b) | tested |
 | 93 | every Worker made is named `webhostant-ci-...`, valid, unique per tag | `tests/real_cloudflare.rs::throwaway_names_are_valid_unique_per_tag_and_marked` (prefix, length <= 63, charset, `a != b`) | tested |
 | 94 | every Worker made is deleted "by a guard that also runs on a panic" | none: `impl Drop for Throwaway` exists (`tests/real_cloudflare.rs` line 175); no test panics with a Worker live | needs-runner |
 | 95 | the account's Workers are counted and fingerprinted first and again at the end; "a leftover Worker fails the run" | the final `assert_eq!(before, after, ...)` in `real_cloudflare_create_setting_secret_delete_restore_and_cleanup` (line 355) needs the account; the fingerprint helper is tested by row 96 | needs-runner |
@@ -121,7 +121,7 @@ Every behavioural claim in nine design and reference docs under `docs/` (CONSUME
 | 98 | "Nothing prints a token, a secret value, a Worker name or the account id" | none: the `println!`s that were read print counts and the fingerprint (lines 240, 354); no test captures output | untested |
 | 99 | the run creates a throwaway Worker, sets a setting and a secret (a dummy value), deletes the secret, makes a later change and rolls it back, then rolls back a first deploy on a second Worker | `tests/real_cloudflare.rs::real_cloudflare_create_setting_secret_delete_restore_and_cleanup` (real account only, `WEBHOSTANT_REAL_TARGET=1`) | needs-runner |
 | 100 | the runner needs `wrangler` 4.141.0 and no Docker | `.github/workflows/real-cloudflare.yml` step "Tools are on PATH" throws unless `wrangler --version` matches `4\.141\.0` (read); not a test | needs-runner |
-| 101 | the workflow is `workflow_dispatch` only, main ref only, environment `real-cloudflare`, secret `CLOUDFLARE_API_TOKEN` and variable `CLOUDFLARE_ACCOUNT_ID` by name, never `pull_request` | none: read from `.github/workflows/real-cloudflare.yml` (`on: workflow_dispatch:`, `if: github.ref == 'refs/heads/main'`, `environment: real-cloudflare`, `secrets.CLOUDFLARE_API_TOKEN`, `vars.CLOUDFLARE_ACCOUNT_ID`); true at this ref, no test | untested |
+| 101 | the workflow is `workflow_dispatch` only, main ref only, environment `real-cloudflare`, secret `CLOUDFLARE_API_TOKEN` and variable `CLOUDFLARE_ACCOUNT_ID` by name, never `pull_request` | `tests/repo_claims.rs::the_real_account_workflow_runs_only_on_manual_dispatch_on_main_in_its_environment` (hand-broken: kb16b) | tested |
 | | **DESIGN.md** (behaviour claims; claims already in README-CLAIMS cite its row) | | |
 | 102 | DESIGN 1: "no telemetry, no phone-home"; not an auto-updater | none (an absence; same as row 20) | untested |
 | 103 | DESIGN 2/8.2: a missing capability row means `Unverified` and an unproven `yes` does not satisfy a need | README-CLAIMS #1, #14, #115 (a plan needing an `Unverified` op fails `Unsupported`) | tested |
@@ -157,9 +157,9 @@ Counted by `grep` over the table rows above (rows 1 to 128; the nine section-hea
 
 | status | rows |
 |---|---|
-| tested | 76 |
-| weak | 19 |
-| untested | 29 |
+| tested | 79 |
+| weak | 20 |
+| untested | 25 |
 | needs-runner | 4 |
 | total | 128 |
 

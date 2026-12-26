@@ -13,7 +13,7 @@ Key. Test names are `file::test_fn`. "README doctest Ln" is the code block that 
 | 2 | "A code change is deployed only when you name it with `AppManifest::code_version`" (intro, Cloudflare) | `src/host.rs::a_code_only_change_is_planned_and_an_unrecordable_name_is_refused`, `without_a_code_version_a_changed_code_gives_an_empty_plan` | tested |
 | | **Add it** | | |
 | 3 | "only a `0.0.0` placeholder is there" on crates.io (Add it) | none; a fact about crates.io | untested |
-| 4 | "edition 2024", "declares Rust 1.95 as its minimum", "built and tested with Rust 1.100.1" (Add it) | none: `Cargo.toml` has `edition = "2024"`, `rust-version = "1.95"`; `.github/workflows/ci.yml` runs `stable` only, no MSRV job, nothing checks 1.100.1 | untested |
+| 4 | "edition 2024", "declares Rust 1.95 as its minimum", "built and tested with Rust 1.100.1" (Add it) | `tests/repo_claims.rs::the_readme_edition_and_minimum_rust_are_the_ones_cargo_toml_declares` (edition and 1.95 only; "built and tested with 1.100.1" is not pinned) (hand-broken: kb16b) | weak |
 | 5 | "compiles a TLS stack for its health probe" (Add it) | `src/probe.rs::the_default_refuses_a_loopback_address_that_would_answer`; weak: no test completes a TLS handshake through `HealthProbe` | weak |
 | | **Try it with no account** | | |
 | 6 | whole `src/main.rs` builds and runs: `plan`, `apply`, `read_back.healthy` is true (Try it) | README doctest L17 (runs; asserts `applied.read_back.healthy`) | tested |
@@ -69,7 +69,7 @@ Key. Test names are `file::test_fn`. "README doctest Ln" is the code block that 
 | 54 | `cause` is a `Box<Error>`, `details` a `Vec<String>`, match on `"health"` (Failed health check) | `src/host.rs::an_app_that_reads_back_unhealthy_fails_the_apply` does exactly that match | tested |
 | | **Other hosts and features** | | |
 | 55 | each operation is refused (`Error::Unsupported`) until listed in `trust_operations`, for every host here (Other hosts) | row 14 for Cloudflare, Render, Local; `src/local_target.rs::secrets_and_domains_are_declared_no_and_reading_the_certificate_needs_trust` | tested |
-| 56 | features `local`, `secretant`, `configurant` gate their modules; "the docs.rs build turns them all on" (Other hosts) | none for docs.rs (no `package.metadata.docs.rs` test); `src/lib.rs` gating is visible only to the compiler; CI uses `--all-features` | untested |
+| 56 | features `local`, `secretant`, `configurant` gate their modules; "the docs.rs build turns them all on" (Other hosts) | `tests/repo_claims.rs::the_docs_rs_build_turns_every_feature_on` (docs.rs half; the gating itself is the compiler's, CI uses --all-features) (hand-broken: kb16b) | tested |
 | 57 | "Each snippet below compiled in a fresh-eyes trial"; every `?` constructor returns a `Result` (Other hosts) | README doctests L148, L168, L197, L224, L243 (compile only, `no_run`) | tested |
 | | **Render** | | |
 | 58 | "No feature" is needed for Render (Render) | none: CI builds with `--all-features` only, so adding a gate would not be caught | weak |
@@ -123,14 +123,14 @@ Key. Test names are `file::test_fn`. "README doctest Ln" is the code block that 
 | 103 | "A value that is empty or not UTF-8 counts as missing" (SecretAnt) | `src/secretant_source.rs::an_empty_value_gives_no_value`, `a_value_that_is_not_text_gives_no_value` | tested |
 | 104 | "nothing prints a value" (SecretAnt) | `src/secretant_source.rs::debug_shows_no_value`, `debug_of_a_store_source_shows_no_value_and_no_passphrase`; weak: covers `Debug` only, not every printing path | weak |
 | 105 | `secretant::SecretValue` and `webhostant::SecretValue` are two different types (SecretAnt) | README doctest L224 imports only the secretant one; weak: it would also compile if they were the same type | weak |
-| 106 | add `secretant = "0.3.9"`, "the version webhostant uses" (SecretAnt) | none; `Cargo.toml` line 21 says `0.3.9` at this HEAD, nothing keeps the README in step | untested |
+| 106 | add `secretant = "0.3.9"`, "the version webhostant uses" (SecretAnt) | `tests/repo_claims.rs::the_readme_names_the_versions_of_secretant_and_configurant_that_cargo_toml_uses` (hand-broken: kb16b) | tested |
 | 107 | the snippet compiles (SecretAnt) | README doctest L224 (`no_run`, needs feature `secretant`) | tested |
 | | **ConfigurAnt (feature `configurant`)** | | |
 | 108 | `project_settings(&config, &app)` returns the `webhostant::Config` that `plan` takes (ConfigurAnt) | `src/configurant_source.rs::projected_settings_plan_and_apply_end_to_end` | tested |
 | 109 | "A schema value is matched by its `env` name, else its key" (ConfigurAnt) | `src/configurant_source.rs::settings_are_found_by_env_name_or_key_and_rendered_as_text`, `an_undefined_setting_is_an_error` | tested |
 | 110 | "a value the schema marks secret is an error as a setting" (ConfigurAnt) | `src/configurant_source.rs::a_secret_is_never_projected_as_a_setting_and_its_value_is_never_shown` | tested |
 | 111 | `secret_sources` returns each secret's name to a reference such as `vault:TOKEN`, "never a value" (ConfigurAnt) | `src/configurant_source.rs::secret_sources_name_the_reference_and_never_read_the_value`, `a_manifest_secret_that_the_schema_does_not_mark_secret_is_an_error` | tested |
-| 112 | add `configurant = "0.15.0"`, "the version webhostant uses" (ConfigurAnt) | none; `Cargo.toml` line 18 says `0.15.0` at this HEAD | untested |
+| 112 | add `configurant = "0.15.0"`, "the version webhostant uses" (ConfigurAnt) | `tests/repo_claims.rs::the_readme_names_the_versions_of_secretant_and_configurant_that_cargo_toml_uses` (hand-broken: kb16b) | tested |
 | 113 | the snippet compiles (ConfigurAnt) | README doctest L243 (`no_run`, needs feature `configurant`) | tested |
 | | **Write an adapter: the trait** | | |
 | 114 | the trait listing "compiles as it stands" with every method, defaulted ones included (The trait) | README doctest L266 (`no_run`: compile; fails if a method or type changes) | tested |
@@ -198,18 +198,17 @@ Counts per status, computed by counting the rows of the table above (rows 1 to 1
 
 | status | rows |
 |---|---|
-| tested | 115 |
-| weak | 30 |
-| untested | 21 |
+| tested | 118 |
+| weak | 31 |
+| untested | 17 |
 | needs-runner | 2 |
 | total | 168 |
 
 ## Untested and weak rows
 
-**untested** (21):
+**untested** (17):
 
 - 3: "only a `0.0.0` placeholder is there" on crates.io (Add it)
-- 4: "edition 2024", "declares Rust 1.95 as its minimum", "built and tested with Rust 1.100.1" (Add it)
 - 20: "a container deploy is **unproven**" (intro, Cloudflare)
 - 23: a config `vars` entry named like a setting comes back on a later deploy ("reasoned from those rules, not tr...
 - 25: "WebHostAnt does not read your code" (Cloudflare)
@@ -217,22 +216,20 @@ Counts per status, computed by counting the rows of the table above (rows 1 to 1
 - 41: a rollback does not undo "(unverified) a container's image or instances" (Cloudflare)
 - 44: "A container needs minutes before it answers" (Cloudflare)
 - 46: `cargo run --example deploy -- <flags>` and "its flags are described at the top of `examples/deploy.rs`" (C...
-- 56: features `local`, `secretant`, `configurant` gate their modules; "the docs.rs build turns them all on" (Oth...
 - 67: `cargo run --example render_deploy` "makes and deletes one throwaway service" (Render)
 - 83: ending the program stops it, and "nothing else does" (Local)
 - 87: `FILES` should be absolute; "what a relative one resolves against is WebServAnt's" (Local)
 - 88: "Do not call it from inside an async runtime" (Local)
 - 89: "Planning makes no network call by design; no test pins that" (Local)
-- 106: add `secretant = "0.3.9"`, "the version webhostant uses" (SecretAnt)
-- 112: add `configurant = "0.15.0"`, "the version webhostant uses" (ConfigurAnt)
 - 119: `observe` reads from the host itself, "without your own marker"
 - 137: "an adapter that logs nothing weakens both checks" (diagnostics)
 - 148: "`build` is called many times; return a new, independent target each time"
 - 162: "One broken method can fail several checks"
 
-**weak** (30):
+**weak** (31):
 
 - 1: "every operation is `Unverified` until opted in" (intro)
+- 4: "edition 2024", "declares Rust 1.95 as its minimum", "built and tested with Rust 1.100.1" (Add it)
 - 5: "compiles a TLS stack for its health probe" (Add it)
 - 15: `wrangler` on PATH "(checked with 4.141.0)" (Cloudflare)
 - 21: "WebHostAnt passes the app id to `wrangler` as `--name`" (Cloudflare, Names)
