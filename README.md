@@ -56,7 +56,7 @@ use webhostant::cloudflare::{CloudflareTarget, ProcessRunner};
 use webhostant::{AppManifest, Config, EnvSecrets, HealthProbe, Host, Op};
 
 fn main() -> Result<(), webhostant::Error> {
-    // The full URL of your health path. `my-app` is the Worker's name; use your own workers.dev subdomain.
+    // The full URL of your health path. `my-app` is the Worker's name; use your own workers.dev subdomain (the name Cloudflare gave your account for `workers.dev`, shown in the dashboard's Workers section).
     let probe = HealthProbe::new()
         .into_probe(|app| format!("https://{app}.YOUR-SUBDOMAIN.workers.dev/health"));
 
@@ -77,7 +77,7 @@ fn main() -> Result<(), webhostant::Error> {
     let Some(approved) = std::env::args().nth(1) else {
         return Ok(());
     };
-    // `EnvSecrets` reads each secret's value from the environment variable of the same name (`API_TOKEN`).
+    // `EnvSecrets` reads each secret's value from the environment variable of the same name (`API_TOKEN`), so set that variable in your shell before the run that applies.
     let applied = host.apply_approved(&plan, &approved, &EnvSecrets::new())?;
     println!("healthy: {}", applied.read_back.healthy); // always true here: see "A failed health check"
 
@@ -120,7 +120,7 @@ not exist yet would delete the app, so it does nothing until you call `allow_del
 
 A rollback does not undo data in a store, a secret's old value, domain bindings, or (unverified) a container's image or instances. A Worker that WebHostAnt did not
 create is `Error::NotOurs` and is never overwritten. A container needs minutes before it answers: see `CloudflareTarget::with_ready_wait`. Two examples ship with the source, not as
-part of the library: from the root of a source copy, `cargo run --example preflight` checks your machine, and `cargo run --example deploy -- <flags>` is the fuller
+part of the library: from the root of a source copy, `cargo run --example preflight` checks your machine for a Cloudflare container deploy (it only reads, and prints no email, account or token; it exits 0 when ready, 1 when not), and `cargo run --example deploy -- <flags>` is the fuller
 command-line version (its flags are described at the top of `examples/deploy.rs`).
 
 ## A failed health check
