@@ -46,12 +46,29 @@ fn real_env(lookup: impl Fn(&str) -> Option<String>) -> Result<Option<Env>, Stri
     }))
 }
 
+/// Every Worker this file makes or deletes starts with this; nothing else is ever deleted.
+const PREFIX: &str = "webhostant-test-";
+
+/// `wrangler delete` of `name` through `runner`, only if `name` starts with [`PREFIX`]; any other name is refused without running anything.
+fn delete_named(runner: &dyn Runner, name: &str, cwd: &str) -> bool {
+    if !name.starts_with(PREFIX) {
+        return false;
+    }
+    let args = ["delete", "--name", name, "--cwd", cwd, "--force"];
+    runner
+        .run(&Call {
+            args: args.map(String::from).to_vec(),
+            stdin: None,
+        })
+        .is_ok_and(|o| o.success)
+}
+
 /// A throwaway Worker name: `webhostant-test-<tag>-<pid>-<seconds>`, lowercase letters, digits and hyphens only.
 fn throwaway_name(tag: &str) -> String {
     let secs = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_secs());
-    format!("webhostant-test-{tag}-{}-{secs}", std::process::id())
+    format!("{PREFIX}{tag}-{}-{secs}", std::process::id())
 }
 
 /// The names in one page of Cloudflare's Workers list, and how many pages there are.
@@ -76,6 +93,15 @@ fn parse_scripts_page(body: &str) -> Result<(Vec<String>, u64), String> {
 
 /// How many Workers the account has and a fingerprint of their names (the names themselves are not printed).
 fn worker_fingerprint(rest: &dyn Rest, account_id: &str) -> Result<(usize, String), String> {
+    let mut names = worker_names(rest, account_id)?;
+    names.sort();
+    let digest = Sha256::digest(names.join("\n").as_bytes());
+    let hex: String = digest.iter().map(|b| format!("{b:02x}")).collect();
+    Ok((names.len(), hex[..16].to_string()))
+}
+
+/// Every Worker name on the account, across pages.
+fn worker_names(rest: &dyn Rest, account_id: &str) -> Result<Vec<String>, String> {
     let mut names = Vec::new();
     let mut page = 1u64;
     loop {
@@ -100,10 +126,19 @@ fn worker_fingerprint(rest: &dyn Rest, account_id: &str) -> Result<(usize, Strin
         }
         page += 1;
     }
-    names.sort();
-    let digest = Sha256::digest(names.join("\n").as_bytes());
-    let hex: String = digest.iter().map(|b| format!("{b:02x}")).collect();
-    Ok((names.len(), hex[..16].to_string()))
+    Ok(names)
+}
+
+/// Delete every Worker on the account whose name starts with [`PREFIX`] (a leftover of an earlier run that died); returns how many it removed. Nothing else is touched.
+fn remove_leftovers(rest: &dyn Rest, account_id: &str) -> Result<usize, String> {
+    let dir = std::env::temp_dir().to_string_lossy().into_owned();
+    let mut removed = 0;
+    for name in worker_names(rest, account_id)? {
+        if name.starts_with(PREFIX) && delete_named(&ProcessRunner::default(), &name, &dir) {
+            removed += 1;
+        }
+    }
+    Ok(removed)
 }
 
 /// The account's workers.dev subdomain, which a throwaway Worker's health URL needs.
@@ -167,13 +202,7 @@ impl Throwaway {
     /// `wrangler delete`, best effort (the Worker may not exist). Returns whether wrangler said it succeeded.
     fn delete_worker(&self) -> bool {
         let dir = self.dir.to_string_lossy().into_owned();
-        let args = ["delete", "--name", &self.name, "--cwd", &dir, "--force"];
-        ProcessRunner::default()
-            .run(&Call {
-                args: args.map(String::from).to_vec(),
-                stdin: None,
-            })
-            .is_ok_and(|o| o.success)
+        delete_named(&ProcessRunner::default(), &self.name, &dir)
     }
 }
 
@@ -239,6 +268,8 @@ fn real_cloudflare_create_setting_secret_delete_restore_and_cleanup() {
         Err(message) => panic!("{message}"),
     };
     let rest = HttpRest::new(SecretValue::new(env.token.clone()));
+    let left = remove_leftovers(&rest, &env.account_id).expect("the leftover check");
+    println!("leftover test Workers removed at the start: {left}");
     let before = worker_fingerprint(&rest, &env.account_id).expect("the starting list of Workers");
     let sub = workers_dev_subdomain(&rest, &env.account_id).expect("the workers.dev subdomain");
     println!(
@@ -462,6 +493,29 @@ fn with_the_flag_a_missing_variable_fails_by_name_and_never_skips() {
     };
     let ok = real_env(all).unwrap().expect("a real run");
     assert_eq!((ok.account_id.as_str(), ok.token.as_str()), ("v", "v"));
+}
+
+#[test]
+fn the_delete_step_refuses_any_name_without_the_test_prefix() {
+    use std::cell::Cell;
+    struct Counting(Cell<usize>);
+    impl Runner for Counting {
+        fn run(&self, _: &Call) -> Result<webhostant::cloudflare::Output, webhostant::Error> {
+            self.0.set(self.0.get() + 1);
+            Ok(webhostant::cloudflare::Output {
+                success: true,
+                stdout: String::new(),
+                stderr: String::new(),
+            })
+        }
+    }
+    let r = Counting(Cell::new(0));
+    assert!(!delete_named(&r, "my-production-worker", "."));
+    assert!(!delete_named(&r, "xwebhostant-test-a", "."));
+    assert_eq!(r.0.get(), 0, "a name without the prefix reached wrangler");
+    // Control: a prefixed name is deleted, through the same function.
+    assert!(delete_named(&r, "webhostant-test-a-1-2", "."));
+    assert_eq!(r.0.get(), 1);
 }
 
 #[test]
