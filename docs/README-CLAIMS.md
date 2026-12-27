@@ -13,7 +13,7 @@ Key. Test names are `file::test_fn`. "README doctest Ln" is the code block that 
 | 2 | "A code change is deployed only when you name it with `AppManifest::code_version`" (intro, Cloudflare) | `src/host.rs::a_code_only_change_is_planned_and_an_unrecordable_name_is_refused`, `without_a_code_version_a_changed_code_gives_an_empty_plan` | tested |
 | | **Add it** | | |
 | 3 | "only a `0.0.0` placeholder is there" on crates.io (Add it) | none; a fact about crates.io | untested |
-| 4 | "edition 2024", "declares Rust 1.95 as its minimum", "built and tested with Rust 1.100.1" (Add it) | none: `Cargo.toml` has `edition = "2024"`, `rust-version = "1.95"`; `.github/workflows/ci.yml` runs `stable` only, no MSRV job, nothing checks 1.100.1 | untested |
+| 4 | "edition 2024", "declares Rust 1.95 as its minimum", "built and tested with Rust 1.100.1" (Add it) | `tests/repo_claims.rs::the_readme_edition_and_minimum_rust_are_the_ones_cargo_toml_declares` (edition and 1.95 only; "built and tested with 1.100.1" is not pinned) (hand-broken: kb16b) | weak |
 | 5 | "compiles a TLS stack for its health probe" (Add it) | `src/probe.rs::the_default_refuses_a_loopback_address_that_would_answer`; weak: no test completes a TLS handshake through `HealthProbe` | weak |
 | | **Try it with no account** | | |
 | 6 | whole `src/main.rs` builds and runs: `plan`, `apply`, `read_back.healthy` is true (Try it) | README doctest L17 (runs; asserts `applied.read_back.healthy`) | tested |
@@ -35,13 +35,13 @@ Key. Test names are `file::test_fn`. "README doctest Ln" is the code block that 
 | 21 | "WebHostAnt passes the app id to `wrangler` as `--name`" (Cloudflare, Names) | `src/cloudflare.rs::real_wrangler_accepts_the_deploy_arguments_in_a_dry_run`; weak: the dry run passes the config's own name, so it passes with `--name` removed | weak |
 | 22 | "Every deploy passes `--keep-vars`" (Cloudflare, `vars`) | same test; weak: wrangler accepts the call with or without the flag, and no fake asserts it | weak |
 | 23 | a config `vars` entry named like a setting comes back on a later deploy ("reasoned from those rules, not tried") (Cloudflare, `vars`) | none: the README itself says it was not tried | untested |
-| 24 | "A plan never removes a variable it does not name" (Cloudflare, `vars`) | README doctest L360 matches `Step` exhaustively with no delete-setting variant; weak: no test gives a target an extra setting and checks the plan | weak |
-| 25 | "WebHostAnt does not read your code" (Cloudflare) | none | untested |
+| 24 | "A plan never removes a variable it does not name" (Cloudflare, `vars`) | `src/host.rs::untested_row_tests::a_setting_the_manifest_does_not_name_is_never_removed_by_a_plan` (hand-broken: kb15) | tested |
+| 25 | "WebHostAnt does not read your code" (Cloudflare) | none; Hand check 2026-12-26 at f58f5b1 (not a test): grep of read_to_string, fs::read(, File::open in src/cloudflare.rs, host.rs, probe.rs finds nothing; the same pattern finds two uses in tests/real_cloudflare.rs | untested |
 | 26 | with `code_version` and `Op::DeployCode` trusted, a plan redeploys when the Worker records another name (Cloudflare) | `src/host.rs::a_code_only_change_is_planned_and_an_unrecordable_name_is_refused`; `src/cloudflare.rs::the_conformance_suite_passes_against_the_fake_wrangler` (DeployCode trusted; the suite reads `code_version` back); `src/conformance.rs::code_that_is_never_recorded_is_caught` | tested |
 | 27 | the recorded name lives in the plain var `WEBHOSTANT_CODE` (Cloudflare) | row 26 tests; weak: the same constant `CODE_MARKER` is used on both sides, so renaming it passes | weak |
 | 28 | "Without a `code_version`, code is uploaded only by a step that creates the Worker or changes a setting" (Cloudflare) | `src/cloudflare.rs::a_deploy_is_waited_for_when_asked_and_a_secret_put_is_not` shows a secret put does not deploy; weak: the fake wrangler does not model code, so nothing shows what a deploy uploads | weak |
 | 29 | "Render and the local target do not support this operation" (DeployCode) (Cloudflare) | `src/render_target.rs::a_deploy_code_step_is_refused_and_changes_nothing`, `restore_and_read_tls_are_unverified_until_trusted_and_delete_secret_is_not_claimed`; `src/local_target.rs::secrets_and_domains_are_declared_no_and_reading_the_certificate_needs_trust` | tested |
-| 30 | "A plan that deletes a secret also needs `Op::DeleteSecret` trusted" (Cloudflare) | `src/cloudflare.rs::a_secret_the_app_must_not_have_is_deleted_through_wrangler` runs with it trusted; weak: no test leaves `DeleteSecret` untrusted and expects a refusal | weak |
+| 30 | "A plan that deletes a secret also needs `Op::DeleteSecret` trusted" (Cloudflare) | `src/cloudflare.rs::a_plan_that_deletes_a_secret_is_refused_while_delete_secret_is_not_trusted` (hand-broken: kb15) | tested |
 | 31 | `RollbackPoint::to_json` / `from_json` carry a point to a later host; "tested with the fake target only" (Keeping a rollback point) | `tests/rollback_point.rs::a_kept_point_rolls_back_from_a_new_host` (fake target) | tested |
 | 32 | a point "holds setting values and secret names, never secret values" (Keeping a rollback point) | `tests/rollback_point.rs::a_kept_point_rolls_back_from_a_new_host` (asserts the JSON lacks the value); `src/host.rs::a_rollback_point_with_a_bad_setting_name_is_refused` (shows `BASE_URL` in the JSON) | tested |
 | 33 | "is not signed" (Keeping a rollback point) | `src/host.rs::a_rollback_point_is_not_signed_so_an_edited_one_loads_and_says_what_was_edited` | tested |
@@ -49,7 +49,7 @@ Key. Test names are `file::test_fn`. "README doctest Ln" is the code block that 
 | 35 | a loaded point whose app did not exist "does nothing until you call `allow_delete`" (Keeping a rollback point) | `tests/rollback_point.rs::a_kept_point_that_would_delete_the_app_needs_consent` | tested |
 | 36 | `host.rollback(&point)` undoes the apply: settings and secret names go back to the snapshot (Cloudflare) | `src/cloudflare.rs::rolling_back_returns_settings_and_secret_names_to_the_snapshot`; `tests/rollback_point.rs::a_kept_point_rolls_back_from_a_new_host` | tested |
 | 37 | `Host::rollback` "answers `Rollback::Restored` only after reading the host back" (Cloudflare) | `src/conformance.rs::a_restore_that_does_nothing_reads_back_as_unknown`, `a_restore_that_does_nothing_is_caught`; `src/cloudflare.rs::rolling_back_returns_settings_and_secret_names_to_the_snapshot` | tested |
-| 38 | a rollback does not undo "data in a store" (Cloudflare) | none | untested |
+| 38 | a rollback does not undo "data in a store" (Cloudflare) | none;  Hand check 2026-12-26 at 9ae7bbf (not a test): `Snapshot` (src/target.rs) holds `existed`, `observed` (settings, secret names) and an adapter handle, with no data field, so a restore has nothing of a data store to put back; control: the same struct does hold the settings and secret names it claims | untested |
 | 39 | a rollback does not undo "a secret's old value" (Cloudflare) | `src/host.rs::a_secret_deleted_by_the_apply_cannot_be_put_back_so_the_rollback_says_unknown` | tested |
 | 40 | a rollback does not undo "domain bindings" (Cloudflare) | `src/host.rs::the_rollback_read_back_does_not_compare_domains` | tested |
 | 41 | a rollback does not undo "(unverified) a container's image or instances" (Cloudflare) | none | untested |
@@ -57,19 +57,19 @@ Key. Test names are `file::test_fn`. "README doctest Ln" is the code block that 
 | 43 | `CloudflareTarget::with_ready_wait` waits for a container after a deploy (Cloudflare) | `src/cloudflare.rs::a_deploy_is_waited_for_when_asked_and_a_secret_put_is_not`, `a_deploy_whose_app_never_comes_up_fails_the_step` | tested |
 | 44 | "A container needs minutes before it answers" (Cloudflare) | none; a fact about Cloudflare (`src/probe.rs::a_container_that_comes_up_late_is_waited_for_and_every_answer_is_kept` tests the waiting helper only) | untested |
 | 45 | `cargo run --example preflight` "checks your machine" (Cloudflare) | `src/preflight.rs::a_ready_machine_passes_every_check`, `not_logged_in_and_no_wrangler_block`, `a_missing_scope_is_named_and_blocks`; weak: the library logic is tested with fakes, the example's `main` is only compiled by `cargo test --all-targets`, never run | weak |
-| 46 | `cargo run --example deploy -- <flags>` and "its flags are described at the top of `examples/deploy.rs`" (Cloudflare) | none | untested |
+| 46 | `cargo run --example deploy -- <flags>` and "its flags are described at the top of `examples/deploy.rs`" (Cloudflare) | `tests/repo_claims.rs::every_flag_the_deploy_example_takes_is_described_at_the_top_of_the_file` (the header gained `--health-path` and `--code-version`, which it had left out) (hand-broken: kb17) | tested |
 | | **A failed health check** | | |
 | 47 | `Host::apply_approved` reads the target back and an unhealthy app returns an error: `Error::ReadBackMismatch` with `health` in its details, inside `Error::ApplyFailed` (Failed health check) | `src/host.rs::an_app_that_reads_back_unhealthy_fails_the_apply` (the README names it); `src/cloudflare.rs::healthy_on_cloudflare_is_the_answer_of_the_probe_and_an_unhealthy_app_fails_the_apply` | tested |
 | 48 | the same for `Host::apply` (Failed health check) | same tests (`apply_approved` calls `apply`, `src/host.rs` lines 503-518; no test calls `apply` on an unhealthy target directly) | weak |
 | 49 | "`Applied::read_back.healthy` is `true` in every `Ok`" (Failed health check) | `src/host.rs::the_approved_plan_applies`, `an_app_that_reads_back_unhealthy_fails_the_apply`; README doctest L17 | tested |
 | 50 | the failed health check is returned as `Error::ReadBackMismatch` with `health` among its details, always inside `Error::ApplyFailed` (Failed health check; README corrected from "when steps had run": `Host::apply` wraps every read-back failure) | `src/cloudflare.rs::healthy_on_cloudflare_is_the_answer_of_the_probe_and_an_unhealthy_app_fails_the_apply` (asserts the `ApplyFailed` cause is a `ReadBackMismatch` containing `health`); `src/host.rs` test near line 997 matches the same shape | tested |
 | 51 | on Cloudflare "healthy" is the answer of the `HealthProbe` you passed to `CloudflareTarget::new` (Failed health check) | `src/cloudflare.rs::healthy_on_cloudflare_is_the_answer_of_the_probe_and_an_unhealthy_app_fails_the_apply` (probe returns false) | tested |
-| 52 | "The app is left as the apply left it" (Failed health check) | none | untested |
+| 52 | "The app is left as the apply left it" (Failed health check) | `src/host.rs::untested_row_tests::a_failed_health_check_leaves_the_app_as_the_apply_left_it` (restores == 0, settings still there; hand-broken: kb14) | tested |
 | 53 | `ApplyFailed` carries the `rollback_point` (when the target can undo) for `Host::rollback` (Failed health check) | `src/host.rs::a_failed_first_step_keeps_a_point_that_records_one_attempt`; `src/render_target.rs::a_deploy_that_fails_at_the_end_is_an_apply_failure_with_a_rollback_point` | tested |
 | 54 | `cause` is a `Box<Error>`, `details` a `Vec<String>`, match on `"health"` (Failed health check) | `src/host.rs::an_app_that_reads_back_unhealthy_fails_the_apply` does exactly that match | tested |
 | | **Other hosts and features** | | |
 | 55 | each operation is refused (`Error::Unsupported`) until listed in `trust_operations`, for every host here (Other hosts) | row 14 for Cloudflare, Render, Local; `src/local_target.rs::secrets_and_domains_are_declared_no_and_reading_the_certificate_needs_trust` | tested |
-| 56 | features `local`, `secretant`, `configurant` gate their modules; "the docs.rs build turns them all on" (Other hosts) | none for docs.rs (no `package.metadata.docs.rs` test); `src/lib.rs` gating is visible only to the compiler; CI uses `--all-features` | untested |
+| 56 | features `local`, `secretant`, `configurant` gate their modules; "the docs.rs build turns them all on" (Other hosts) | `tests/repo_claims.rs::the_docs_rs_build_turns_every_feature_on` (docs.rs half; the gating itself is the compiler's, CI uses --all-features) (hand-broken: kb16b) | tested |
 | 57 | "Each snippet below compiled in a fresh-eyes trial"; every `?` constructor returns a `Result` (Other hosts) | README doctests L148, L168, L197, L224, L243 (compile only, `no_run`) | tested |
 | | **Render** | | |
 | 58 | "No feature" is needed for Render (Render) | none: CI builds with `--all-features` only, so adding a gate would not be caught | weak |
@@ -105,7 +105,7 @@ Key. Test names are `file::test_fn`. "README doctest Ln" is the code block that 
 | 86 | "`FILES` is not read when planning, and an apply for a folder that is not there fails" (Local) | `src/local_target.rs::a_folder_that_does_not_exist_plans_fine_and_fails_the_apply` (pins only "the apply fails"; stronger known-bad kb11 still passes); `src/local_target.rs::after_a_failed_apply_for_a_missing_folder_no_site_is_reported_healthy` (nothing is left serving, nothing reads back healthy) | tested |
 | 87 | `FILES` should be absolute; "what a relative one resolves against is WebServAnt's" (Local) | none | untested |
 | 88 | "Do not call it from inside an async runtime" (Local) | none | untested |
-| 89 | "Planning makes no network call by design; no test pins that" (Local) | none (the README says so itself) | untested |
+| 89 | "Planning makes no network call by design; no test pins that" (Local) | none (the README says so itself); Hand check 2026-12-26 at f58f5b1 (not a test): LocalTarget locate and observe read an in-memory map; no network type is used on that path | untested |
 | 90 | `cargo run --features local --example local_staging` "asks whether certificates would work here, against staging only" (Local) | `src/local_target.rs::the_reachability_check_answers_from_one_issuance_and_leaves_the_store_empty` (fake CA, library only); weak: the example is not run and "staging only" is not asserted | weak |
 | 91 | `webhostant::service` writes a systemd unit or shows a Windows service definition (Local) | `src/service.rs::a_systemd_unit_is_the_exact_text_we_mean`, `a_windows_service_is_single_quoted_and_needs_absolute_windows_paths`, `show_carries_the_digest_the_text_and_the_unverified_note` | tested |
 | 92 | `service` "never runs `systemctl`" (Local) | `src/service.rs::this_module_never_starts_a_program` (source scan for process APIs) | tested |
@@ -123,14 +123,14 @@ Key. Test names are `file::test_fn`. "README doctest Ln" is the code block that 
 | 103 | "A value that is empty or not UTF-8 counts as missing" (SecretAnt) | `src/secretant_source.rs::an_empty_value_gives_no_value`, `a_value_that_is_not_text_gives_no_value` | tested |
 | 104 | "nothing prints a value" (SecretAnt) | `src/secretant_source.rs::debug_shows_no_value`, `debug_of_a_store_source_shows_no_value_and_no_passphrase`; weak: covers `Debug` only, not every printing path | weak |
 | 105 | `secretant::SecretValue` and `webhostant::SecretValue` are two different types (SecretAnt) | README doctest L224 imports only the secretant one; weak: it would also compile if they were the same type | weak |
-| 106 | add `secretant = "0.3.9"`, "the version webhostant uses" (SecretAnt) | none; `Cargo.toml` line 21 says `0.3.9` at this HEAD, nothing keeps the README in step | untested |
+| 106 | add `secretant = "0.3.9"`, "the version webhostant uses" (SecretAnt) | `tests/repo_claims.rs::the_readme_names_the_versions_of_secretant_and_configurant_that_cargo_toml_uses` (hand-broken: kb16b) | tested |
 | 107 | the snippet compiles (SecretAnt) | README doctest L224 (`no_run`, needs feature `secretant`) | tested |
 | | **ConfigurAnt (feature `configurant`)** | | |
 | 108 | `project_settings(&config, &app)` returns the `webhostant::Config` that `plan` takes (ConfigurAnt) | `src/configurant_source.rs::projected_settings_plan_and_apply_end_to_end` | tested |
 | 109 | "A schema value is matched by its `env` name, else its key" (ConfigurAnt) | `src/configurant_source.rs::settings_are_found_by_env_name_or_key_and_rendered_as_text`, `an_undefined_setting_is_an_error` | tested |
 | 110 | "a value the schema marks secret is an error as a setting" (ConfigurAnt) | `src/configurant_source.rs::a_secret_is_never_projected_as_a_setting_and_its_value_is_never_shown` | tested |
 | 111 | `secret_sources` returns each secret's name to a reference such as `vault:TOKEN`, "never a value" (ConfigurAnt) | `src/configurant_source.rs::secret_sources_name_the_reference_and_never_read_the_value`, `a_manifest_secret_that_the_schema_does_not_mark_secret_is_an_error` | tested |
-| 112 | add `configurant = "0.15.0"`, "the version webhostant uses" (ConfigurAnt) | none; `Cargo.toml` line 18 says `0.15.0` at this HEAD | untested |
+| 112 | add `configurant = "0.15.0"`, "the version webhostant uses" (ConfigurAnt) | `tests/repo_claims.rs::the_readme_names_the_versions_of_secretant_and_configurant_that_cargo_toml_uses` (hand-broken: kb16b) | tested |
 | 113 | the snippet compiles (ConfigurAnt) | README doctest L243 (`no_run`, needs feature `configurant`) | tested |
 | | **Write an adapter: the trait** | | |
 | 114 | the trait listing "compiles as it stands" with every method, defaulted ones included (The trait) | README doctest L266 (`no_run`: compile; fails if a method or type changes) | tested |
@@ -156,11 +156,11 @@ Key. Test names are `file::test_fn`. "README doctest Ln" is the code block that 
 | 134 | `tls_status`: `Err` when you cannot reach the host; never an empty status made up | `src/conformance.rs::an_empty_tls_status_instead_of_an_error_is_caught` | tested |
 | 135 | `diagnostics`: the suite searches it for the secret value | `src/conformance.rs::a_secret_in_the_log_is_caught`, `a_failure_never_contains_the_canary` | tested |
 | 136 | `diagnostics`: the suite compares it to see that a refused apply changed nothing | `src/conformance.rs::overwriting_an_app_that_is_not_ours_is_caught` (check "a refusal changes nothing") | tested |
-| 137 | "an adapter that logs nothing weakens both checks" (diagnostics) | none | untested |
+| 137 | "an adapter that logs nothing weakens both checks" (diagnostics) | `src/conformance.rs::tests::an_adapter_that_logs_nothing_hides_a_secret_leak_from_the_suite` (hand-broken: kb18) | tested |
 | 138 | `healthy`: after the suite's apply, `observe` must report `true` | `src/host.rs::an_app_that_reads_back_unhealthy_fails_the_apply` shows the apply fails; weak: no test shows the suite itself reports a failure for it | weak |
 | 139 | the host library calls `locate` before it plans, applies, or reads TLS status, and refuses a foreign app itself | `src/conformance.rs::overwriting_an_app_that_is_not_ours_is_caught`; `src/host.rs::the_library_answers_an_absent_or_foreign_app_before_asking_the_target_for_tls` | tested |
-| 140 | the same before it rolls back (foreign app, rollback) | none: the `NotOurs` rollback path is only reached through `restore` in `src/cloudflare.rs::rolling_back_a_first_deploy_deletes_only_a_worker_that_is_ours` | untested |
-| 141 | an overriding `snapshot` must return `NotOurs` for a foreign app, and `existed: false` with `Observed::default()` for an absent one | none for the override; the Cloudflare and Render overrides are only exercised through the suite | untested |
+| 140 | the same before it rolls back (foreign app, rollback) | `src/host.rs::untested_row_tests::a_rollback_onto_a_host_that_now_holds_something_else_restores_nothing` (hand-broken: kb14) | tested |
+| 141 | an overriding `snapshot` must return `NotOurs` for a foreign app, and `existed: false` with `Observed::default()` for an absent one | `src/host.rs::untested_row_tests::the_default_snapshot_of_an_app_that_is_not_ours_is_refused` (the default only; an override is still advice; hand-broken: kb14) | tested |
 | 142 | "`Op` and `Support` are `Copy` and compare with `==`" | README doctest L360 (uses `op` after a `match`, so `Copy`); `src/cloudflare.rs::restore_is_unverified_until_trusted` (`Support ==`); weak: `Op ==` is not asserted anywhere | weak |
 | | **The types** | | |
 | 143 | the `types` function "builds or matches every type an adapter touches, so it stops compiling if one changes" (The types) | README doctest L360 (compile; not called) | tested |
@@ -169,7 +169,7 @@ Key. Test names are `file::test_fn`. "README doctest Ln" is the code block that 
 | 146 | "`Observed::default()` is the empty one" | `src/target.rs::the_default_snapshot_of_an_absent_app_is_empty_and_has_no_handle` compares to it; weak: nothing asserts every field is empty | weak |
 | 147 | "Return `Error::Target` for your own failures"; `Error::NotOurs` from `snapshot`, `Error::Unsupported` from a refusal | README doctest L360 (constructs them); `src/cloudflare.rs::a_failed_secret_put_does_not_echo_the_value` | tested |
 | | **The scenarios** | | |
-| 148 | "`build` is called many times; return a new, independent target each time" | none | untested |
+| 148 | "`build` is called many times; return a new, independent target each time" | `src/conformance.rs::tests::the_suite_builds_a_fresh_target_for_every_check_and_many_times` (the count of builds; independence of each target is the adapter's) (hand-broken: kb18) | tested |
 | 149 | the suite's app id is `conformance-app` | `src/cloudflare.rs` tests call `observe("conformance-app")` on fakes; weak: the literal is duplicated, so changing the suite's id would break only some of them | weak |
 | 150 | the suite's plan is create, set `BASE_URL`, set secret `API_TOKEN` (one `apply_step` each) | `src/conformance.rs::debug_of_a_profile_shows_the_setting_and_whether_there_is_a_secret_but_not_its_name`, `a_correct_target_passes_every_check` (fails on the third call, index 2) | tested |
 | 151 | one check also binds the domain `app.example.org` | `src/conformance.rs::a_bind_that_binds_nothing_is_caught` | tested |
@@ -184,7 +184,7 @@ Key. Test names are `file::test_fn`. "README doctest Ln" is the code block that 
 | 159 | `conformance::run(make)` takes `impl Fn(Scenario) -> T` and returns `Vec<conformance::Failure>`; synchronous | README doctest L266 (`no_run`: compile); `src/conformance.rs::a_correct_target_passes_every_check` | tested |
 | 160 | `conformance::run` "needs no feature" | none: CI builds and tests only with `--all-features`, so a feature gate added to the module would not be caught | weak |
 | 161 | `Failure { check: &'static str, detail: String }`; `check` names the rule, `detail` says what was seen | `src/conformance.rs::a_silent_noop_is_caught`, `a_host_that_loses_state_after_the_read_back_fails_the_re_plans` (assert on `check` and detail text) | tested |
-| 162 | "One broken method can fail several checks" | none | untested |
+| 162 | "One broken method can fail several checks" | `src/conformance.rs::tests::one_broken_method_can_fail_several_checks` (hand-broken: kb18) | tested |
 | 163 | "A pass is an empty list and prints nothing" | `src/conformance.rs::a_correct_target_passes_every_check` (empty list); weak: "prints nothing" is not asserted | weak |
 | 164 | checks for `Restore`, `ReadTls`, `BindDomain`, `DeployCode` run in full only on `Yes`; otherwise the suite checks, at most, that the operation is refused | `src/cloudflare.rs::the_conformance_suite_passes_against_the_fake_wrangler` (BindDomain `No`); weak: no test shows a `Yes` skipping the full check or a `No` being refused wrongly | weak |
 | 165 | `conformance::run_with(&profile, make)` for a host that takes certain names or holds no secrets | `src/conformance.rs::a_target_without_secrets_passes_with_its_own_profile`, `the_value_in_the_profile_is_the_one_read_back`, `faults_are_still_caught_under_a_secretless_profile` | tested |
@@ -198,52 +198,40 @@ Counts per status, computed by counting the rows of the table above (rows 1 to 1
 
 | status | rows |
 |---|---|
-| tested | 109 |
-| weak | 32 |
-| untested | 25 |
+| tested | 122 |
+| weak | 31 |
+| untested | 13 |
 | needs-runner | 2 |
 | total | 168 |
 
 ## Untested and weak rows
 
-**untested** (25):
+**untested** (13):
 
 - 3: "only a `0.0.0` placeholder is there" on crates.io (Add it)
-- 4: "edition 2024", "declares Rust 1.95 as its minimum", "built and tested with Rust 1.100.1" (Add it)
 - 20: "a container deploy is **unproven**" (intro, Cloudflare)
 - 23: a config `vars` entry named like a setting comes back on a later deploy ("reasoned from those rules, not tr...
 - 25: "WebHostAnt does not read your code" (Cloudflare)
 - 38: a rollback does not undo "data in a store" (Cloudflare)
 - 41: a rollback does not undo "(unverified) a container's image or instances" (Cloudflare)
 - 44: "A container needs minutes before it answers" (Cloudflare)
-- 46: `cargo run --example deploy -- <flags>` and "its flags are described at the top of `examples/deploy.rs`" (C...
-- 52: "The app is left as the apply left it" (Failed health check)
-- 56: features `local`, `secretant`, `configurant` gate their modules; "the docs.rs build turns them all on" (Oth...
 - 67: `cargo run --example render_deploy` "makes and deletes one throwaway service" (Render)
 - 83: ending the program stops it, and "nothing else does" (Local)
 - 87: `FILES` should be absolute; "what a relative one resolves against is WebServAnt's" (Local)
 - 88: "Do not call it from inside an async runtime" (Local)
 - 89: "Planning makes no network call by design; no test pins that" (Local)
-- 106: add `secretant = "0.3.9"`, "the version webhostant uses" (SecretAnt)
-- 112: add `configurant = "0.15.0"`, "the version webhostant uses" (ConfigurAnt)
 - 119: `observe` reads from the host itself, "without your own marker"
-- 137: "an adapter that logs nothing weakens both checks" (diagnostics)
-- 140: the same before it rolls back (foreign app, rollback)
-- 141: an overriding `snapshot` must return `NotOurs` for a foreign app, and `existed: false` with `Observed::defa...
-- 148: "`build` is called many times; return a new, independent target each time"
-- 162: "One broken method can fail several checks"
 
-**weak** (32):
+**weak** (31):
 
 - 1: "every operation is `Unverified` until opted in" (intro)
+- 4: "edition 2024", "declares Rust 1.95 as its minimum", "built and tested with Rust 1.100.1" (Add it)
 - 5: "compiles a TLS stack for its health probe" (Add it)
 - 15: `wrangler` on PATH "(checked with 4.141.0)" (Cloudflare)
 - 21: "WebHostAnt passes the app id to `wrangler` as `--name`" (Cloudflare, Names)
 - 22: "Every deploy passes `--keep-vars`" (Cloudflare, `vars`)
-- 24: "A plan never removes a variable it does not name" (Cloudflare, `vars`)
 - 27: the recorded name lives in the plain var `WEBHOSTANT_CODE` (Cloudflare)
 - 28: "Without a `code_version`, code is uploaded only by a step that creates the Worker or changes a setting" (C...
-- 30: "A plan that deletes a secret also needs `Op::DeleteSecret` trusted" (Cloudflare)
 - 45: `cargo run --example preflight` "checks your machine" (Cloudflare)
 - 48: the same for `Host::apply` (Failed health check)
 - 58: "No feature" is needed for Render (Render)

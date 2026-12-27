@@ -1,0 +1,3 @@
+kind: claims census updated for the tests added in 0.6.2; no code change
+---
+The claims census rows for README and DOCS now record the tests, hand checks and planned-feature rows added in the previous change: README tested 122 / weak 31 / untested 13 / needs-runner 2, DOCS tested 82 / weak 20 / untested 22 / needs-runner 4.
