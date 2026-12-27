@@ -16,7 +16,7 @@ run by name; it never skips. It is not `#[ignore]` and not behind a feature (por
 Needs on the runner: Node, `wrangler` 4.141.0 and, for no part of this test, Docker (the Workers are plain, no container).
 
 Safety, in the order a run does it: the account's Workers are counted and fingerprinted first (names are not printed); every Worker made is named
-`webhostant-ci-...` and deleted by a guard that also runs on a panic; at the end the fingerprint must be unchanged, so **a leftover Worker fails the run**.
+`webhostant-test-...` and deleted by a guard that also runs on a panic; at the end the fingerprint must be unchanged, so **a leftover Worker fails the run**.
 Nothing prints a token, a secret value, a Worker name or the account id. The account needs a workers.dev subdomain (register one once in the dashboard);
 the test fails by saying so if it has none.
 

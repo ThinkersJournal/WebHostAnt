@@ -8,7 +8,7 @@
 //! GitHub-hosted case, where there is no account.
 //!
 //! Safety, in the order a run does it: the account's Workers are counted and fingerprinted first; every Worker made has a throwaway name
-//! (`webhostant-ci-...`) and is deleted whatever happens (a guard that runs on a panic too); at the end the account's Workers must have the same
+//! (`webhostant-test-...`) and is deleted whatever happens (a guard that runs on a panic too); at the end the account's Workers must have the same
 //! fingerprint, so a leftover Worker FAILS the run. Nothing prints a secret value, a token, a Worker name or the account id.
 
 use std::collections::BTreeMap;
@@ -46,12 +46,12 @@ fn real_env(lookup: impl Fn(&str) -> Option<String>) -> Result<Option<Env>, Stri
     }))
 }
 
-/// A throwaway Worker name: `webhostant-ci-<tag>-<pid>-<seconds>`, lowercase letters, digits and hyphens only.
+/// A throwaway Worker name: `webhostant-test-<tag>-<pid>-<seconds>`, lowercase letters, digits and hyphens only.
 fn throwaway_name(tag: &str) -> String {
     let secs = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_secs());
-    format!("webhostant-ci-{tag}-{}-{secs}", std::process::id())
+    format!("webhostant-test-{tag}-{}-{secs}", std::process::id())
 }
 
 /// The names in one page of Cloudflare's Workers list, and how many pages there are.
@@ -139,13 +139,18 @@ struct Throwaway {
 
 impl Throwaway {
     fn new(tag: &str) -> Self {
+        Self::with_config(tag, "")
+    }
+
+    /// Like `new`, with `extra_config` (TOML) appended to the Worker's `wrangler.toml`, for a test that needs `[vars]` of its own.
+    fn with_config(tag: &str, extra_config: &str) -> Self {
         let name = throwaway_name(tag);
         let dir = std::env::temp_dir().join(&name);
         std::fs::create_dir_all(&dir).expect("could not make the throwaway project directory");
         std::fs::write(
             dir.join("wrangler.toml"),
             format!(
-                "name = \"{name}\"\nmain = \"index.js\"\ncompatibility_date = \"2026-11-01\"\nworkers_dev = true\n"
+                "name = \"{name}\"\nmain = \"index.js\"\ncompatibility_date = \"2026-11-01\"\nworkers_dev = true\n{extra_config}"
             ),
         )
         .expect("could not write wrangler.toml");
@@ -350,6 +355,64 @@ fn real_cloudflare_create_setting_secret_delete_restore_and_cleanup() {
         );
     }
 
+    // Worker C (README "`vars`", census row 23): a `[vars]` entry in the config named like a setting. A later deploy that changes only the other
+    // setting passes only that one, so by wrangler's rules the config's value for the first comes back. Observed, and checked against the README.
+    {
+        let w = Throwaway::with_config(
+            "c",
+            "\n[vars]\nCHECK_MODE = \"from-config\"\nCHECK_OTHER = \"from-config\"\n",
+        );
+        let health = format!("https://{}.{sub}.workers.dev/health", w.name);
+        let mut host = Host::new(target_for(&w, health));
+        let manifest = AppManifest::new(&w.name)
+            .setting("CHECK_MODE")
+            .setting("CHECK_OTHER");
+        let both = |other: &str| {
+            BTreeMap::from([
+                ("CHECK_MODE".to_string(), "one".to_string()),
+                ("CHECK_OTHER".to_string(), other.to_string()),
+            ])
+        };
+        plan_apply(
+            &mut host,
+            &manifest,
+            &both("one"),
+            &MapSecrets::new(),
+            "vars: first deploy",
+        );
+        plan_apply(
+            &mut host,
+            &manifest,
+            &both("two"),
+            &MapSecrets::new(),
+            "vars: later deploy",
+        );
+        let seen = host
+            .target()
+            .observe(&w.name)
+            .expect("observe after the later deploy");
+        let get = |k: &str| seen.settings.get(k).cloned().unwrap_or_default();
+        println!(
+            "vars row: CHECK_MODE came back as the config's value: {}; CHECK_OTHER is the new value: {}",
+            get("CHECK_MODE") == "from-config",
+            get("CHECK_OTHER") == "two"
+        );
+        assert_eq!(
+            get("CHECK_OTHER"),
+            "two",
+            "the setting that was changed is not the new value"
+        );
+        assert_eq!(
+            get("CHECK_MODE"),
+            "from-config",
+            "README `vars` says the config's value comes back for a setting the later deploy did not pass; the run shows otherwise"
+        );
+        assert!(
+            w.delete_worker(),
+            "the cleanup of the vars Worker did not succeed"
+        );
+    }
+
     let after = worker_fingerprint(&rest, &env.account_id).expect("the ending list of Workers");
     println!("account Workers after: {} fingerprint {}", after.0, after.1);
     assert_eq!(
@@ -406,7 +469,7 @@ fn throwaway_names_are_valid_unique_per_tag_and_marked() {
     let a = throwaway_name("a");
     let b = throwaway_name("b");
     for n in [&a, &b] {
-        assert!(n.starts_with("webhostant-ci-"));
+        assert!(n.starts_with("webhostant-test-"));
         assert!(n.len() <= 63);
         assert!(
             n.bytes()
