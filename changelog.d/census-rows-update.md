@@ -1,3 +1,3 @@
-kind: claims census updated for the tests added in 0.6.2; hub card label says where the name is held
+kind: README explains its own terms; claims census updated; two tests for LocalTarget; hub card label says where the name is held
 ---
-The claims census rows for README and DOCS now record the tests, hand checks and planned-feature rows added in the previous change: README tested 122 / weak 31 / untested 13 / needs-runner 2, DOCS tested 82 / weak 20 / untested 22 / needs-runner 4. The hub card label now reads "Not released: the name is held on crates.io, with no usable version yet" (crates.io holds webhostant 0.0.0 only, read 2026-12-27).
+The README now says what `Unverified`, naming a code change, the fresh-eyes trial, `Op::Restore`, the plan digest, `Rollback::Restored`, WebServAnt, SecretAnt and ConfigurAnt mean where they first appear. Two tests for `LocalTarget` (a live site holds its port until the target is dropped; calling it from inside an async runtime panics, as its docs say). The claims census rows record them, and the hub card label now reads "Not released: the name is held on crates.io, with no usable version yet".

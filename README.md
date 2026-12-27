@@ -1,9 +1,9 @@
 # WebHostAnt
 
 Put a web app on a host, and prove it is there. **Early: the contract and a conformance suite exist, and so does a Cloudflare adapter, but a container deploy is unproven
-and the tests against a real account have not run on the current code** (`cloudflare::CloudflareTarget`; every operation is `Unverified` until opted in).
-**A code change is deployed only when you name it** with `AppManifest::code_version` (see "Put it on Cloudflare Workers").
-Not ready for developer use until it passes the fresh-eyes trial. See `ROADMAP.md` and `docs/`.
+and the tests against a real account have not run on the current code** (`cloudflare::CloudflareTarget`; every operation is `Unverified`, which means a plan that uses it is refused until you list it with `trust_operations`; see the Cloudflare example).
+**A code change is deployed only when you name it**: give `AppManifest::code_version` a version label you choose, and nothing else counts as a code change (see "Put it on Cloudflare Workers").
+Not ready for developer use until it passes the fresh-eyes trial (people or agents who have not seen the project use only this README, and what blocks them is fixed; the record is `docs/FRESH-EYES-TRIAL.md`). See `ROADMAP.md` and `docs/`.
 
 ## Add it
 
@@ -61,7 +61,7 @@ fn main() -> Result<(), webhostant::Error> {
         .into_probe(|app| format!("https://{app}.YOUR-SUBDOMAIN.workers.dev/health"));
 
     // Nothing is trusted by default: a plan that needs an `Unverified` operation fails with `Error::Unsupported`.
-    // List the operations you accept running. `./worker` is your Worker project's directory.
+    // List the operations you accept running (`Op::Restore` is putting a snapshot back, which a rollback needs). `./worker` is your Worker project's directory.
     let target = CloudflareTarget::new(ProcessRunner::default(), "./worker", probe)
         .trust_operations(&[Op::Create, Op::SetSetting, Op::SetSecret, Op::Restore]);
 
@@ -73,7 +73,7 @@ fn main() -> Result<(), webhostant::Error> {
     print!("{plan}");
     println!("digest: {}", plan.digest());
 
-    // Run once and read the plan. To apply it, run again with that digest: `cargo run -- <digest>`.
+    // Run once and read the plan. The digest is a fingerprint of that plan; to apply exactly it, run again with that digest: `cargo run -- <digest>`.
     let Some(approved) = std::env::args().nth(1) else {
         return Ok(());
     };
@@ -81,7 +81,7 @@ fn main() -> Result<(), webhostant::Error> {
     let applied = host.apply_approved(&plan, &approved, &EnvSecrets::new())?;
     println!("healthy: {}", applied.read_back.healthy); // always true here: see "A failed health check"
 
-    // To undo this apply, call `host.rollback(&point)`; it answers `Rollback::Restored` only after reading the host back.
+    // To undo this apply, call `host.rollback(&point)`; it answers `Rollback::Restored` (the app is back as it was) only after reading the host back; the `point` is the `RollbackPoint` that `apply` returned.
     if let Some(point) = applied.rollback_point {
         println!("a rollback point for {} is available", point.app_id());
     }
@@ -184,7 +184,7 @@ fn main() -> Result<(), webhostant::Error> {
 
 ### Serve from this machine (feature `local`)
 
-`webhostant::local_target::LocalTarget` serves a folder with WebServAnt. It takes three settings, `FILES` (the folder), `BIND` (`ip:port`, optional: without it the site listens on loopback at a free port; loopback unless `allow_non_loopback()`)
+`webhostant::local_target::LocalTarget` serves a folder with WebServAnt (the `webservant` crate: a web server with static files and automatic HTTPS certificates). It takes three settings, `FILES` (the folder), `BIND` (`ip:port`, optional: without it the site listens on loopback at a free port; loopback unless `allow_non_loopback()`)
 and `PROXY` (`/prefix=http://upstream`), and the `ACME_*` settings for automatic certificates (`ACME_CONTACT` is the switch; Let's Encrypt **staging** is the default
 authority). It supports `Create`, `SetSetting`, `Restore` and `ReadTls`; secrets, domains and code upload are refused. The site keeps serving for as long as the `LocalTarget` lives; dropping it, or ending the program, stops it, and nothing else does. The app id names the site (one `LocalTarget` holds a site per id, and the id is the name a certificate is asked for). `FILES` is not read when planning, and an apply for a folder that is not there fails; give it as an absolute path, since what a relative one resolves against is WebServAnt's. Without `ACME_CONTACT` the site is plain HTTP. Do not call it from inside an async runtime. Planning
 makes no network call by design (it reads the target's own state only); no test pins that. `cargo run --features local --example local_staging` asks whether certificates would work here, against staging only. `webhostant::service` writes a
@@ -217,6 +217,7 @@ fn main() -> Result<(), webhostant::Error> {
 
 ### Secrets from SecretAnt (feature `secretant`)
 
+SecretAnt (the `secretant` crate) is an encrypted secret store.
 `SecretAntSecrets::new(closure)` or `SecretAntStore::open(config)` is a `Secrets` source you pass to `apply_approved` in place of `EnvSecrets`. The closure maps a
 name to `Option<secretant::SecretValue>`, so add `secretant = "0.3.9"` to your own `Cargo.toml` (the version webhostant uses; `cargo tree -i secretant` shows it) to name that type, and turn on webhostant's `secretant` feature as well. `secretant::SecretValue` and `webhostant::SecretValue` are two different types. A value that is empty
 or not UTF-8 counts as missing, and nothing prints a value.
@@ -236,6 +237,7 @@ let secrets = SecretAntSecrets::new(|name| {
 
 ### Settings from ConfigurAnt (feature `configurant`)
 
+ConfigurAnt (the `configurant` crate) is a schema-first configuration loader.
 `project_settings(&config, &app)` takes a `&configurant::config::Config` (a resolved ConfigurAnt configuration; add `configurant = "0.15.0"` to your own `Cargo.toml`, the version webhostant uses, and turn on webhostant's `configurant` feature, to name it) and
 returns the `webhostant::Config` that `plan` takes. A schema value is matched by its `env` name, else its key; a value the schema marks secret is an error as a setting.
 `secret_sources(&config, &app)` returns a map from each secret's name to where it comes from (a reference such as `vault:TOKEN`), never a value.
