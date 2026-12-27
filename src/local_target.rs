@@ -1064,6 +1064,64 @@ mod tests {
         assert!(std::net::TcpStream::connect(addr).is_err());
     }
 
+    /// A port that is free right now (bound, noted, released).
+    fn free_addr() -> std::net::SocketAddr {
+        std::net::TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+    }
+
+    fn apply_on(
+        addr: std::net::SocketAddr,
+        dir: &tempfile::TempDir,
+    ) -> Result<Host<LocalTarget>, Error> {
+        let mut host = Host::new(target());
+        let plan = host.plan(&manifest(), &config(dir, &addr.to_string()))?;
+        host.apply_approved(&plan, &plan.digest(), &MapSecrets::new())?;
+        Ok(host)
+    }
+
+    #[test]
+    fn a_live_site_holds_its_port_and_only_dropping_the_target_releases_it() {
+        let dir = site_folder();
+        let addr = free_addr();
+        let first = apply_on(addr, &dir).unwrap();
+        // While the first target lives, nobody else can take the port: neither a plain bind nor a second target.
+        assert!(std::net::TcpListener::bind(addr).is_err());
+        assert!(apply_on(addr, &dir).is_err());
+        drop(first);
+        // Once it is dropped the port is free for anyone, and a second target can serve there.
+        drop(std::net::TcpListener::bind(addr).unwrap());
+        let second = apply_on(addr, &dir).unwrap();
+        assert_eq!(second.target().address(ID), Some(addr));
+    }
+
+    #[test]
+    fn calling_it_from_inside_an_async_runtime_panics_as_the_docs_warn() {
+        let dir = site_folder();
+        let mut host = Host::new(target());
+        let plan = host
+            .plan(&manifest(), &config(&dir, "127.0.0.1:0"))
+            .unwrap();
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        let outcome = rt.block_on(async {
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                host.apply_approved(&plan, &plan.digest(), &MapSecrets::new())
+            }))
+        });
+        assert!(outcome.is_err(), "apply inside a runtime should panic");
+        // Control: the same call outside a runtime works.
+        let mut host = Host::new(target());
+        let plan = host
+            .plan(&manifest(), &config(&dir, "127.0.0.1:0"))
+            .unwrap();
+        host.apply_approved(&plan, &plan.digest(), &MapSecrets::new())
+            .unwrap();
+    }
+
     // ---- C8d: automatic certificates, against a fake certificate authority (no network) ----
 
     /// A certificate authority that issues a self-signed certificate named "Fake CA" for the asked names, and refuses from its `fail_from`-th ask on.
