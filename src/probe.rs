@@ -422,3 +422,73 @@ mod survivor_tests {
         );
     }
 }
+
+#[cfg(test)]
+mod weakest_tests {
+    use super::*;
+
+    #[test]
+    fn the_private_ranges_are_refused_and_the_guard_is_what_refuses_them() {
+        // DOCS-CLAIMS 19: private-range addresses (10/8, 172.16/12, 192.168/16) are refused by default.
+        for url in [
+            "https://10.0.0.1/health",
+            "https://172.16.0.1/health",
+            "https://192.168.1.1/health",
+        ] {
+            assert_eq!(HealthProbe::new().check(url), Health::Refused, "{url}");
+        }
+        // The control: opted in, the same address is tried (and not answered), so only the guard refused it above.
+        let open = HealthProbe::new()
+            .allow_private(true)
+            .timeout(Duration::from_millis(300));
+        assert_ne!(open.check("https://10.0.0.1/health"), Health::Refused);
+    }
+
+    /// A server whose certificate chain ends in an authority nobody trusts must not be healthy (DOCS-CLAIMS 106, README-CLAIMS 5: the probe
+    /// verifies the chain). The chain is made here with `rcgen`. The hand-break hook: when `WHA_TEST_CERT_OUT` is set the test writes the
+    /// authority's PEM there, so a known-bad probe that trusts it can show the same server answering `200`.
+    #[cfg(feature = "local")]
+    #[test]
+    fn a_server_whose_certificate_no_known_authority_vouches_for_is_not_healthy() {
+        let web = tempfile::tempdir().unwrap();
+        std::fs::write(web.path().join("index.html"), "ok").unwrap();
+        let tls = tempfile::tempdir().unwrap();
+        let ca_key = rcgen::KeyPair::generate().unwrap();
+        let mut ca_params = rcgen::CertificateParams::new(Vec::<String>::new()).unwrap();
+        ca_params.is_ca = rcgen::IsCa::Ca(rcgen::BasicConstraints::Unconstrained);
+        ca_params.key_usages = vec![rcgen::KeyUsagePurpose::KeyCertSign];
+        let ca = ca_params.clone().self_signed(&ca_key).unwrap();
+        let issuer = rcgen::Issuer::new(ca_params, ca_key);
+        let leaf_key = rcgen::KeyPair::generate().unwrap();
+        let leaf = rcgen::CertificateParams::new(vec!["127.0.0.1".to_string()])
+            .unwrap()
+            .signed_by(&leaf_key, &issuer)
+            .unwrap();
+        std::fs::write(tls.path().join("cert.pem"), leaf.pem()).unwrap();
+        std::fs::write(tls.path().join("key.pem"), leaf_key.serialize_pem()).unwrap();
+        if let Some(out) = std::env::var_os("WHA_TEST_CERT_OUT") {
+            std::fs::write(out, ca.pem()).unwrap();
+        }
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let site = runtime
+            .block_on(
+                webservant::Site::new("127.0.0.1")
+                    .files(web.path())
+                    .bind("127.0.0.1:0")
+                    .tls_pem_files(tls.path().join("cert.pem"), tls.path().join("key.pem"))
+                    .start(),
+            )
+            .unwrap();
+        let addr = site.addr();
+        // The control: the server is there and takes connections.
+        assert!(std::net::TcpStream::connect(addr).is_ok());
+        let probe = HealthProbe::new()
+            .allow_private(true)
+            .timeout(Duration::from_secs(5));
+        assert_eq!(
+            probe.check(&format!("https://127.0.0.1:{}/", addr.port())),
+            Health::Unreachable
+        );
+        runtime.block_on(site.shutdown()).unwrap();
+    }
+}

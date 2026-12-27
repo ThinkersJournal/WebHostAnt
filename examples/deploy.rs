@@ -19,6 +19,8 @@
 //! Secret VALUES are read from environment variables of the secret's own name (for example exported by `with-secret`), never from arguments. Nothing
 //! here prints a value, an email or an account. `--trust` claims an operation was proven by a real run: use it only as `docs/RELEASE-CHECKLIST.md`
 //! says, one operation at a time, on a throwaway Worker.
+//!
+//! Two more flags: `--health-path` (default `/health`) is the path the health check asks for under `--health-url`, and `--code-version` names the code version the plan records.
 
 use std::process::ExitCode;
 use std::time::Duration;
